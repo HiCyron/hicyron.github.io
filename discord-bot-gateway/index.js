@@ -5178,9 +5178,16 @@ async function espelharMensagem(msg, lista, origem, texto, motor = MOTOR_AUTO, s
    caracteres por fala, ~544 mil por mes -- uns R$ 30 de tradutor pago.
 
    - Pro: ate' 5 linguas, e 13 mil caracteres/dia da minha chave (~400 mil no
-     mes, ~R$ 22 no pior caso). R$ 29,90.
+     mes, ~R$ 22 no pior caso, se fosse tudo no tradutor pago). R$ 9,90.
    - Alianca: o "pago" de antes, igual: 20 linguas e 40 mil/dia (~1,2 milhao,
-     ~R$ 66 no pior caso). R$ 79.
+     ~R$ 66 no pior caso pago). R$ 19,90.
+   O preco baixo (nov/2026) e' de proposito: servidor de jogo esfria depois de
+   uns dias, e ninguem paga caro pelo que parou de usar -- paga barato por 30
+   dias e renova se ainda estiver vivo. A conta fecha porque a minha chave do
+   Azure tem 2 milhoes de caracteres gratis por mes e o cache responde 2 de cada
+   3 traducoes (432 mil no mes, todos os servidores juntos). Se o uso chegar
+   perto dos 2 milhoes, o aviso da cota do dono chega antes -- ai' e' rever a
+   cota ou o preco.
    Passou da cota, a traducao nao para: cai para a chave do proprio servidor,
    se houver, e depois para os gratuitos.
 
@@ -5195,8 +5202,8 @@ const PLANOS = {
 
 /* O preco na moeda de quem le. */
 const PRECOS = {
-  pro:     { pt: "R$ 29,90/mês", en: "US$ 6/mês" },
-  alianca: { pt: "R$ 79/mês",    en: "US$ 15/mês" },
+  pro:     { pt: "R$ 9,90/mês",  en: "US$ 2/mês" },
+  alianca: { pt: "R$ 19,90/mês", en: "US$ 4/mês" },
 };
 
 /* ---------------- assinatura pelo Discord (Premium Apps) ----------------
@@ -21098,7 +21105,7 @@ async function revisarIndicacoes(agora = Date.now()) {
 }
 
 const FUNCAO_DO_PIX = `${SB_URL}/functions/v1/cyron-mercadopago`;
-const NIVEIS_DO_PIX = { pro: "Pro · R$ 29,90/mês", alianca: "Aliança · R$ 79/mês", teste: "Teste · R$ 1" };
+const NIVEIS_DO_PIX = { pro: "Pro · R$ 9,90 (30 dias)", alianca: "Aliança · R$ 19,90 (30 dias)", teste: "Teste · R$ 1" };
 
 function telaDoPix() {
   return {
@@ -27733,8 +27740,8 @@ const TEMAS = {
     titulo: "💳 Preço",
     texto: "O plano grátis não vence nunca: tradução por bandeira e botão de tradução, " +
       "sem limite de idioma nem de gente.\n\n" +
-      "O plano pago custa **R$ 79/mês** e é o que constrói as salas por idioma. " +
-      "Mensal, cancela quando quiser.",
+      "Os planos pagos são o **Pro (R$ 9,90/mês)** e a **Aliança (R$ 19,90/mês)**, e são eles que constroem as salas por idioma. " +
+      "Sem fidelidade: paga um mês por vez.",
   },
   traduzir: {
     rotulo: "Só quero traduzir um texto",

@@ -30,7 +30,7 @@ const AQUI = `${SB_URL}/functions/v1/cyron-mercadopago`;
 /* O preco e' daqui, e nao do bot: quem paga nao escolhe quanto paga. O
    "teste" e' o Pix de R$ 1 do dono, para ver o caminho inteiro funcionando
    sem ligar plano de ninguem. */
-const PRECOS: Record<string, number> = { pro: 29.9, alianca: 79, teste: 1 };
+const PRECOS: Record<string, number> = { pro: 9.9, alianca: 19.9, teste: 1 };
 const DIAS = 31;
 
 async function rpc(fn: string, corpo: unknown) {

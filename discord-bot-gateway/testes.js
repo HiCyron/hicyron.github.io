@@ -2190,7 +2190,7 @@ function conferirCartao(onde, embed, componentes = []) {
   globalThis.hojeISO = () => "2026-08-30";
 
   ok("servidor pago tem a cota maior", cotaDoDonoNoDia({ plano: "pago" }), 40000);
-  ok("o Pro tem a do meio (cabe nos R$ 29,90)", cotaDoDonoNoDia({ plano: "pago", nivel: "pro" }), 13000);
+  ok("o Pro tem a do meio", cotaDoDonoNoDia({ plano: "pago", nivel: "pro" }), 13000);
   ok("a Aliança, a de sempre", cotaDoDonoNoDia({ plano: "pago", nivel: "alianca" }), 40000);
   ok("servidor grátis tem a menor", cotaDoDonoNoDia({ plano: "gratis" }), 8000);
   /* Plano desconhecido cai no menor, não no maior: errar para o lado que
@@ -2323,9 +2323,9 @@ function conferirCartao(onde, embed, componentes = []) {
      barato, e procurar a cotação é onde ele fecha a conversa. */
   /* Os dois degraus pagos: Pro (campo 1) e Aliança (campo 2). */
   verdade("em português o preço é em reais",
-    paginaDosPlanos("pt").fields[1].name.includes("R$ 29,90") && paginaDosPlanos("pt").fields[2].name.includes("R$ 79"));
+    paginaDosPlanos("pt").fields[1].name.includes("R$ 9,90") && paginaDosPlanos("pt").fields[2].name.includes("R$ 19,90"));
   verdade("em inglês o preço é em dólares",
-    paginaDosPlanos("en").fields[1].name.includes("US$ 6") && paginaDosPlanos("en").fields[2].name.includes("US$ 15"));
+    paginaDosPlanos("en").fields[1].name.includes("US$ 2") && paginaDosPlanos("en").fields[2].name.includes("US$ 4"));
   verdade("em árabe também não é em reais",
     !paginaDosPlanos("ar").fields[1].name.includes("R$"));
 
@@ -3605,10 +3605,10 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("o painel do site separa as duas linhas do campo (um endereço só quebraria)",
     /\[linkBase = "", linkPro = ""\] = String\(v\)\.split/.test(entrar));
   const painel = readFileSync(`${aqui}/../cyron/painel.html`, "utf8");
-  verdade("e mostra os dois botões", /s\.pagarPro/.test(painel) && /Aliança R\$ 79\/mês/.test(painel));
+  verdade("e mostra os dois botões", /s\.pagarPro/.test(painel) && /Aliança R\$ 19,90\/mês/.test(painel));
   const site = readFileSync(`${aqui}/../cyron/index.html`, "utf8");
   verdade("a tabela do site tem as três colunas com os preços",
-    /R\$ 29,90/.test(site) && /R\$ 79/.test(site) && />Aliança</.test(site));
+    /R\$ 9,90/.test(site) && /R\$ 19,90/.test(site) && />Aliança</.test(site));
   const sql = readFileSync(`${aqui}/../supabase/migracoes/004-niveis.sql`, "utf8").replace(/^\s*--.*$/gm, "");
   verdade("o nível só aceita pro ou alianca", /check \(nivel in \('pro', 'alianca'\)\)/.test(sql));
   verdade("e quem já pagava vira Aliança (não perde nada)",
@@ -3689,7 +3689,7 @@ function conferirCartao(onde, embed, componentes = []) {
   /* A função do Supabase: o preço mora lá, e o aviso só liga o plano depois
      de ler o pagamento de novo no próprio Mercado Pago. */
   const f = semComentarios(readFileSync(`${aqui}/../supabase/functions/cyron-mercadopago/index.ts`, "utf8"));
-  verdade("o preço é da função, não do bot", /const PRECOS[^;]*pro: 29\.9, alianca: 79, teste: 1/.test(f));
+  verdade("o preço é da função, não do bot", /const PRECOS[^;]*pro: 9\.9, alianca: 19\.9, teste: 1/.test(f));
   verdade("o aviso relê o pagamento no Mercado Pago antes de ligar", /fetch\(`\$\{MP\}\/v1\/payments\/\$\{id\}`/.test(f) && /p\?\.status !== "approved"/.test(f));
   verdade("pagou menos que o plano, não liga", /Number\(p\.transaction_amount\) \+ 0\.001 < PRECOS\[ref\.nivel\]/.test(f));
   verdade("criar cobrança exige a chave do bot", /acao === "criar"[^]*?if \(!await ehOBot\(quem\)\) return json\(\{ erro: "não autorizado" \}, 401\)/.test(f));
@@ -3722,9 +3722,9 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade(`Aliança no pior caso (R$ ${custo("alianca").toFixed(0)}) cabe nos R$ 79`, custo("alianca") < 79);
   ok("dois links, um por linha", linksDePagamento("https://a\nhttps://p"), { alianca: "https://a", pro: "https://p" });
   ok("um link só = o da Aliança (o de sempre)", linksDePagamento("https://a"), { alianca: "https://a", pro: "" });
-  ok("preço do Pro em real", precoDoPlano("pt", "pro"), "R$ 29,90/mês");
-  ok("e em dólar para quem não lê português", precoDoPlano("de", "pro"), "US$ 6/mês");
-  ok("sem faixa, o de sempre", precoDoPlano("pt"), "R$ 79/mês");
+  ok("preço do Pro em real", precoDoPlano("pt", "pro"), "R$ 9,90/mês");
+  ok("e em dólar para quem não lê português", precoDoPlano("de", "pro"), "US$ 2/mês");
+  ok("sem faixa, o de sempre", precoDoPlano("pt"), "R$ 19,90/mês");
   globalThis.planoDe = antes.p; globalThis.BETA = antes.b; globalThis.BETA_ATE = antes.a; globalThis.venceEm = antes.v;
 }
 
@@ -12844,7 +12844,7 @@ function conferirCartao(onde, embed, componentes = []) {
     verdade(`o roteiro sabe do comando ${c.name}`, roteiro.includes(c.type === 3 ? `Apps → ${c.name}` : `/${c.name}`));
   }
   verdade("o /admin (do dono) fica fora do roteiro", !/\/admin\b/.test(roteiro));
-  verdade("os preços são os de verdade", roteiro.includes("R$ 29,90 ou US$ 6 por mês") && roteiro.includes("R$ 79 ou US$ 15 por mês"));
+  verdade("os preços são os de verdade", roteiro.includes("R$ 9,90 ou US$ 2 por mês") && roteiro.includes("R$ 19,90 ou US$ 4 por mês"));
   verdade("os números do duelo vêm do código", roteiro.includes(`${DUELO_VIDA} de vida`) &&
     roteiro.includes(`${ESPACOS.suprema.energia} de energia`) && PERSONAGENS.every((p) => roteiro.includes(p.nome)));
   verdade("as 20 línguas estão lá", LINGUAS_MENU.every((l) => roteiro.includes(l[3] || l[1])));
