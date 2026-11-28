@@ -147,7 +147,7 @@ export function liberados(votos) {
     letras: v ? LETRAS.map((l) => l.id) : ["moderna"],
     efeitos: v ? EFEITOS.map((e) => e.id) : ["desfocado"],
     emojis: v ? [...EMOJIS_DO_TITULO] : [],
-    fundos: ["servidor", ...(v ? ["cyron"] : []), ...herois.map((h) => `heroi:${h}`)],
+    fundos: ["servidor", ...(v ? ["cyron", "gradiente"] : []), ...herois.map((h) => `heroi:${h}`)],
     herois,
     frase: v > 0,
     proximo: HEROIS[v] || null,

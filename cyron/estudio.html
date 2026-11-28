@@ -555,7 +555,9 @@ function desenharOpcoes() {
 
   const fundos = $("op-perfil-fundo");
   fundos.innerHTML = "";
+  const corFundo = corPorId(rascunho.perfil_cor);
   const lista = [["servidor", T("Do servidor", "Server"), "./img/banner.jpg"], ["cyron", "CYRON", "./img/estudio/fundo-cyron.jpg"],
+    ["gradiente", T("Gradiente", "Gradient"), ""],
     ...HEROIS.map((h) => [`heroi:${h.id}`, h.nome, `./img/duelo/${h.id}.jpg`])];
   for (const [id, nome, img] of lista) {
     const aberto = lib.fundos.includes(id);
@@ -563,7 +565,8 @@ function desenharOpcoes() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "fundo-op" + (aberto ? "" : eProximo ? " proximo" : " trancado");
-    b.style.backgroundImage = `url("${img}")`;
+    if (id === "gradiente") b.style.background = `linear-gradient(135deg, ${corFundo.c1}, ${corFundo.c2})`;
+    else b.style.backgroundImage = `url("${img}")`;
     b.innerHTML = (eProximo ? `<span class="selo-proximo">${T("próximo voto", "next vote")}</span>` : "") + `<span class="nome">${nome}</span>`;
     b.setAttribute("aria-pressed", String(rascunho.perfil_fundo === id));
     b.onclick = () => aberto ? mudar("perfil_fundo", id) : trancado();
@@ -618,16 +621,20 @@ function desenharPrevia() {
 
   const pc = corPorId(rascunho.perfil_cor);
   const f = rascunho.perfil_fundo;
+  const grad = f === "gradiente";
   const fundo = $("pf-fundo");
   fundo.classList.toggle("retrato", f.startsWith("heroi:"));
-  fundo.classList.toggle("nitido", rascunho.perfil_efeito === "nitido");
-  fundo.classList.toggle("tingido", rascunho.perfil_efeito === "tingido");
-  fundo.classList.toggle("cinza", rascunho.perfil_efeito === "cinza");
-  fundo.classList.toggle("escurecido", rascunho.perfil_efeito === "escurecido");
+  /* No gradiente os efeitos de fundo nao valem (o gradiente e' a cara dele). */
+  fundo.classList.toggle("nitido", !grad && rascunho.perfil_efeito === "nitido");
+  fundo.classList.toggle("tingido", !grad && rascunho.perfil_efeito === "tingido");
+  fundo.classList.toggle("cinza", !grad && rascunho.perfil_efeito === "cinza");
+  fundo.classList.toggle("escurecido", !grad && rascunho.perfil_efeito === "escurecido");
   $("pf-tinta").style.background = pc.c2;
-  $("pf-tinta").style.opacity = rascunho.perfil_efeito === "tingido" ? "1" : "0";
+  $("pf-tinta").style.opacity = (!grad && rascunho.perfil_efeito === "tingido") ? "1" : "0";
   $("pf-nome").className = "nome" + (rascunho.perfil_letra === "moderna" ? "" : ` ${rascunho.perfil_letra}`);
-  fundo.style.backgroundImage = `url("${f === "cyron" ? "./img/estudio/fundo-cyron.jpg" : f.startsWith("heroi:") ? `./img/duelo/${f.slice(6)}.jpg` : "./img/banner.jpg"}")`;
+  fundo.style.backgroundImage = grad
+    ? `linear-gradient(135deg, ${pc.c1}, ${pc.c2})`
+    : `url("${f === "cyron" ? "./img/estudio/fundo-cyron.jpg" : f.startsWith("heroi:") ? `./img/duelo/${f.slice(6)}.jpg` : "./img/banner.jpg"}")`;
   $("pf-brilho").style.background = rascunho.perfil_moldura === "neon" ? pc.c2 : rascunho.perfil_moldura === "dourada" ? "#FFD95A" : rascunho.perfil_moldura === "prata" ? "#E8EDF2" : pc.c1;
   $("pf-aro").style.background = fundoDaMoldura(rascunho.perfil_moldura, pc);
   $("pf-aro").style.boxShadow = rascunho.perfil_moldura === "neon" ? `0 0 0 6px ${pc.c2}`
