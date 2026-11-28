@@ -5199,6 +5199,82 @@ const PRECOS = {
   alianca: { pt: "R$ 79/mês",    en: "US$ 15/mês" },
 };
 
+/* ---------------- assinatura pelo Discord (Premium Apps) ----------------
+
+   O Discord deixa o APP vender assinatura por servidor (guild subscription):
+   a pessoa toca no botao Premium, o Discord cobra, e a CYRON recebe um
+   ENTITLEMENT. O entitlement e' a FONTE DA VERDADE do acesso (a doc do Discord
+   diz isso), entao a gente grava no mesmo lugar que o resto do bot ja' le:
+   pago_ate (a data) e nivel (a faixa). `assina_discord` marca que veio daqui.
+
+   Dormente ate' o dono criar as SKUs no portal e por os ids (SKU_PRO/
+   SKU_ALIANCA, no /admin ou no ambiente): sem id, nenhum botao Premium aparece
+   e nada sincroniza. Nao mexe no Stripe, no Pix nem no codigo -- e' mais um
+   caminho, nao uma troca. */
+let SKU_PRO = process.env.SKU_PRO || "";
+let SKU_ALIANCA = process.env.SKU_ALIANCA || "";
+function skusDaAssinatura() { return [SKU_PRO, SKU_ALIANCA].filter(Boolean); }
+function faixaDaSku(skuId) {
+  const s = String(skuId || "");
+  return !s ? null : s === SKU_ALIANCA ? "alianca" : s === SKU_PRO ? "pro" : null;
+}
+/* Assinatura sem fim marcado (ativa ate' cancelar) nao tem data pra guardar:
+   poe uma bem longe, e os eventos/sync corrigem quando ela acabar. */
+const ASSINATURA_LONGE = "2099-01-01T00:00:00Z";
+async function aplicarAssinaturaDiscord(guildId, skuId, entId = null, fimMs = 0) {
+  const faixa = faixaDaSku(skuId);
+  if (!faixa || !guildId) return;
+  const servidor = await servidorDoGuild(guildId).catch(() => null);
+  if (!servidor?.id) return;
+  await sbPatch(`cyron_servidor?id=eq.${encodeURIComponent(servidor.id)}`,
+    { nivel: faixa, pago_ate: fimMs ? new Date(fimMs).toISOString() : ASSINATURA_LONGE, assina_discord: String(entId || skuId) })
+    .catch((e) => console.error("assinatura: nao gravei o plano de", guildId, e?.message || e));
+  cacheServidor.delete(guildId);
+  console.log(`assinatura: ${guildId} ligou ${faixa} (Discord)`);
+}
+async function tirarAssinaturaDiscord(guildId) {
+  if (!guildId) return;
+  const servidor = await servidorDoGuild(guildId).catch(() => null);
+  if (!servidor?.id) return;
+  await sbPatch(`cyron_servidor?id=eq.${encodeURIComponent(servidor.id)}`, { pago_ate: null, assina_discord: null })
+    .catch((e) => console.error("assinatura: nao tirei o plano de", guildId, e?.message || e));
+  cacheServidor.delete(guildId);
+  console.log(`assinatura: ${guildId} saiu (Discord)`);
+}
+/* Ativo = nao apagado e sem fim (ou fim no futuro). Cancelar vale ate' o fim do
+   periodo: ate' la' o entitlement segue ativo. */
+function entitlementAtivo(ent) {
+  if (!ent) return false;
+  if (typeof ent.isActive === "function") return ent.isActive();
+  return !ent.deleted && (!ent.endsTimestamp || ent.endsTimestamp > Date.now());
+}
+function cuidarEntitlement(ent, saiu) {
+  try {
+    if (!ent || !ent.guildId || !faixaDaSku(ent.skuId)) return;
+    if (!saiu && entitlementAtivo(ent)) aplicarAssinaturaDiscord(ent.guildId, ent.skuId, ent.id, ent.endsTimestamp || 0);
+    else tirarAssinaturaDiscord(ent.guildId);
+  } catch (e) { console.error("assinatura: evento falhou:", e?.message || e); }
+}
+/* No boot e de tempos em tempos: a lista de entitlements ativos manda. Liga
+   quem assina, e tira quem estava marcado como Discord mas sumiu da lista (ex.:
+   um DELETE perdido com o bot fora). */
+async function sincronizarAssinaturasDiscord() {
+  if (!skusDaAssinatura().length || !client.application) return;
+  let ativos = [];
+  try {
+    const col = await client.application.entitlements.fetch({ skus: skusDaAssinatura(), excludeEnded: true });
+    ativos = [...col.values()].filter((e) => e.guildId && faixaDaSku(e.skuId) && entitlementAtivo(e));
+  } catch (e) { console.error("assinatura: nao listei os entitlements:", e?.message || e); return; }
+  const ligados = new Set();
+  for (const e of ativos) { ligados.add(String(e.guildId)); await aplicarAssinaturaDiscord(e.guildId, e.skuId, e.id, e.endsTimestamp || 0); }
+  const marcados = await sb("cyron_servidor?assina_discord=not.is.null&select=guild_id").catch(() => []);
+  for (const s of (marcados || [])) if (!ligados.has(String(s.guild_id))) await tirarAssinaturaDiscord(String(s.guild_id));
+  console.log(`assinatura: ${ligados.size} servidor(es) com assinatura do Discord`);
+}
+client.on("entitlementCreate", (e) => cuidarEntitlement(e, false));
+client.on("entitlementUpdate", (_antes, e) => cuidarEntitlement(e, false));
+client.on("entitlementDelete", (e) => cuidarEntitlement(e, true));
+
 /* QUAL pago. planoDe diz SE e' pago (e todo o resto do bot pergunta isso);
    aqui se escolhe a faixa de limites. Beta aberto da' tudo. Sem `nivel`
    gravado (servidor de antes da migracao 004), vale a Alianca -- que e' o que
@@ -5351,6 +5427,8 @@ async function recarregarAjustes() {
   const links = linksDePagamento(a.stripe_link);
   LINK_PAGAMENTO_VIVO = links.alianca || LINK_PAGAMENTO;
   LINK_PRO_VIVO = links.pro;
+  SKU_PRO = a.sku_pro || process.env.SKU_PRO || "";
+  SKU_ALIANCA = a.sku_alianca || process.env.SKU_ALIANCA || "";
   SUPORTE.link = linkDeSuporte(a.suporte_link);
   SUPORTE.guild = /^\d{17,20}$/.test(String(a.suporte_guild || "")) ? String(a.suporte_guild) : SUPORTE_GUILD_PADRAO;
 
@@ -8323,13 +8401,19 @@ function componentesDoPainel(servidor, fontes, limite, orfas, opcoes, aba = "res
     /* Dois degraus, e o id do servidor pendurado em cada um: e' por ele que
        o pagamento sabe de quem e'. O Pro so' aparece quando o link dele
        existe no /admin. */
-    ...(!servidor.stripe_assinatura && servidor.plano !== "pago"
-      ? [[LINK_PRO_VIVO, "Assinar Pro"], [LINK_PAGAMENTO_VIVO, "Assinar Aliança"]]
-          .filter(([url]) => url)
-          .map(([url, rotulo]) => ({
-            type: 2, style: 5, emoji: { name: "💳" }, label: rotulo,
-            url: `${url}${url.includes("?") ? "&" : "?"}client_reference_id=${encodeURIComponent(servidor.id)}`,
-          }))
+    /* Assinar: com as SKUs do Discord configuradas, botao Premium (style 6 --
+       o Discord mostra o preco e cobra na hora, sem sair do app). Sem SKU, cai
+       no link do Stripe de sempre (vazio = nao aparece). Quem ja' assina (pelo
+       Stripe ou pelo Discord) nao ve. */
+    ...(!servidor.stripe_assinatura && !servidor.assina_discord && servidor.plano !== "pago"
+      ? (skusDaAssinatura().length
+          ? [SKU_PRO, SKU_ALIANCA].filter(Boolean).map((sku) => ({ type: 2, style: 6, sku_id: sku }))
+          : [[LINK_PRO_VIVO, "Assinar Pro"], [LINK_PAGAMENTO_VIVO, "Assinar Aliança"]]
+              .filter(([url]) => url)
+              .map(([url, rotulo]) => ({
+                type: 2, style: 5, emoji: { name: "💳" }, label: rotulo,
+                url: `${url}${url.includes("?") ? "&" : "?"}client_reference_id=${encodeURIComponent(servidor.id)}`,
+              })))
       : []),
     /* O codigo continua a mao mesmo em quem ja' e' pago por data: resgatar
        soma dias, entao renovar por codigo e' legitimo. So' some pra quem esta
@@ -8337,7 +8421,7 @@ function componentesDoPainel(servidor, fontes, limite, orfas, opcoes, aba = "res
     /* Pix pelo Mercado Pago: sem cartao e sem burocracia, e o plano liga
        sozinho quando o dinheiro cai. Tambem serve para RENOVAR: cada Pix
        soma 31 dias. */
-    ...(!servidor.stripe_assinatura && servidor.plano !== "pago"
+    ...(!servidor.stripe_assinatura && !servidor.assina_discord && servidor.plano !== "pago"
       ? [{ type: 2, custom_id: "cyron:pix", style: 3, emoji: { name: "💠" }, label: "Pagar com Pix" }]
       : []),
     ...(servidor.plano === "pago"
@@ -31819,6 +31903,12 @@ client.once("clientReady", () => {
   trocarStatus();
   setTimeout(() => trocarFotoSeMudou().catch((e) => console.error("foto: falhei:", e?.message || e)), 20 * 1000);
   setTimeout(() => lembrarDonosAvisados().catch((e) => console.error("privado: não lembrei os donos:", e?.message || e)), 40 * 1000);
+
+  /* Assinatura pelo Discord: sincroniza com a lista de entitlements na subida
+     (pega o que mudou enquanto o bot esteve fora) e de 6 em 6 horas. Dormente
+     sem SKU configurada. */
+  setTimeout(() => sincronizarAssinaturasDiscord().catch((e) => console.error("assinatura: sync falhou:", e?.message || e)), 30 * 1000);
+  setInterval(() => sincronizarAssinaturasDiscord().catch((e) => console.error("assinatura: sync falhou:", e?.message || e)), 6 * 60 * 60 * 1000);
 
   /* O historico dos erros antes de tudo: o que der errado na subida ja' conta
      a partir de onde a ficha estava. */

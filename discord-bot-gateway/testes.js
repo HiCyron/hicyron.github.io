@@ -163,6 +163,13 @@ globalThis.SUPORTE = { link: "https://discord.gg/suporte" };
    que o consulta (componentesDoPainel, telaDosPlanos, telaDeAjuda, cliquePainel). */
 globalThis.mostrarPagamento = () => true;
 
+/* As SKUs da assinatura pelo Discord: vazias no teste (sem monetizacao
+   configurada), entao o painel cai no caminho de sempre (link do Stripe).
+   Um teste que mexe nisso troca estes stubs. */
+globalThis.SKU_PRO = "";
+globalThis.SKU_ALIANCA = "";
+globalThis.skusDaAssinatura = () => [globalThis.SKU_PRO, globalThis.SKU_ALIANCA].filter(Boolean);
+
 function carregar(nomes) {
   const codigo = nomes.map(pedaco).join("\n\n");
   const devolve = `;({${nomes.join(",")}})`;
@@ -3530,6 +3537,24 @@ function conferirCartao(onde, embed, componentes = []) {
   globalThis.LINK_PRO_VIVO = "";
   ok("sem o link do Pro no /admin, só a Aliança", assinar({ id: "s1", plano: "gratis" }).map((b) => b.label), ["Assinar Aliança"]);
   ok("quem já assina não vê botão de assinar", assinar({ id: "s1", plano: "gratis", stripe_assinatura: "sub_1" }).length, 0);
+  /* Com as SKUs do Discord configuradas, o assinar vira botão Premium (style 6,
+     com o sku_id) em vez do link do Stripe -- o Discord cobra dentro do app. */
+  globalThis.SKU_PRO = "100000000000000001";
+  globalThis.SKU_ALIANCA = "100000000000000002";
+  const premium = componentesDoPainel({ id: "s1", plano: "gratis" }, [], { fontes: 10, idiomas: 20 }, [], [], "plano")
+    .flatMap((l) => l.components).filter((c) => c.style === 6);
+  ok("com SKU configurada, dois botões Premium (Pro e Aliança) com o sku_id", premium.map((b) => b.sku_id),
+    ["100000000000000001", "100000000000000002"]);
+  verdade("e nenhum botão de link do Stripe some junto", componentesDoPainel({ id: "s1", plano: "gratis" }, [], { fontes: 10, idiomas: 20 }, [], [], "plano")
+    .flatMap((l) => l.components).every((c) => !(c.style === 5 && /Assinar/.test(c.label || ""))));
+  ok("quem já assina pelo Discord não vê botão Premium",
+    componentesDoPainel({ id: "s1", plano: "gratis", assina_discord: "ent_1" }, [], { fontes: 10, idiomas: 20 }, [], [], "plano")
+      .flatMap((l) => l.components).filter((c) => c.style === 6).length, 0);
+  const { faixaDaSku } = carregar(["faixaDaSku"]);
+  ok("faixaDaSku mapeia cada SKU na sua faixa (e desconhecida/vazia = null)",
+    [faixaDaSku("100000000000000001"), faixaDaSku("100000000000000002"), faixaDaSku("999"), faixaDaSku("")],
+    ["pro", "alianca", null, null]);
+  globalThis.SKU_PRO = ""; globalThis.SKU_ALIANCA = "";
   for (const aba of ["resumo", "traducao", "uso", "agenda", "plano"]) {
     const linhas = componentesDoPainel({ id: "s1", plano: "gratis" }, [], { fontes: 10, idiomas: 20 }, [{}, {}],
       [{ id: "c1", name: "geral" }], aba);
