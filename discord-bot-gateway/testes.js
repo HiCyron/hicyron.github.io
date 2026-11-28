@@ -2714,7 +2714,7 @@ function conferirCartao(onde, embed, componentes = []) {
     const um = ESTUDIO.liberados(1);
     ok("1º voto: todas as cores, o fundo da CYRON, a frase e o primeiro herói",
       [um.cores.length, um.fundos, um.frase, um.proximo.id, um.letras.length, um.efeitos.length, um.emojis.length],
-      [ESTUDIO.CORES.length, ["servidor", "cyron", "heroi:alexandre"], true, "napoleao", 3, 5, ESTUDIO.EMOJIS_DO_TITULO.length]);
+      [ESTUDIO.CORES.length, ["servidor", "cyron", "gradiente", "heroi:alexandre"], true, "napoleao", 3, 5, ESTUDIO.EMOJIS_DO_TITULO.length]);
     ok("12 votos: todos os heróis, e não há próximo", [ESTUDIO.liberados(12).herois.length, ESTUDIO.liberados(12).proximo], [12, null]);
 
     const pedido = { perfil_cor: "rosa", perfil_fundo: "heroi:tesla", cartao_heroi: "napoleao", perfil_letra: "medieval",
@@ -9577,6 +9577,11 @@ function conferirCartao(onde, embed, componentes = []) {
       tamanhos.push(`${m.width}x${m.height}`);
     }
     ok("o /perfil do Estúdio desenha com cada moldura, efeito e letra", tamanhos, ["1024x340", "1024x340", "1024x340", "1024x340", "1024x340"]);
+    const gradiente = await x.desenharPerfil(sharpP, { nome: "Tiago", reserva: "t", nivel: 5, dentro: 20, precisa: 100, posicao: 1, xp: 300,
+      mensagens: 40, foto: null, fundo: null, fundoGradiente: true, cor: corPorId("vinho"), moldura: "classica", efeito: "desfocado",
+      frase: "" }, FONTE_P);
+    const mg = await sharpP(gradiente).metadata();
+    ok("o /perfil desenha o fundo gradiente da cor, sem foto", `${mg.width}x${mg.height}`, "1024x340");
     const cirilico = await x.desenharPerfil(sharpP, { nome: "Иван", reserva: "i", nivel: 1, dentro: 1, precisa: 100, posicao: 1, xp: 1,
       mensagens: 1, foto: null, fundo: null, letra: "medieval" }, FONTE_P);
     verdade("nome que a letra medieval não escreve sai na de sempre, sem estourar", cirilico.length > 10000);

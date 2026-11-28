@@ -12514,8 +12514,8 @@ const TEXTOS_DO_PERFIL_DUELO = {
 const PERFIL_DUELO_NA_LINGUA = new Map();
 
 async function desenharPerfil(sharp, { nome, reserva, nivel, dentro, precisa, posicao, xp, mensagens, foto, fundo, idioma = null,
-  duelo = null, semXp = false, cor = corPorId("ceu"), moldura = "classica", fundoRetrato = false, efeito = "desfocado",
-  letra = "moderna", frase = "" }, fontfile = FONTE_DA_IMAGEM) {
+  duelo = null, semXp = false, cor = corPorId("ceu"), moldura = "classica", fundoRetrato = false, fundoGradiente = false,
+  efeito = "desfocado", letra = "moderna", frase = "" }, fontfile = FONTE_DA_IMAGEM) {
   const fonte = await fonteDoDesenho(fontfile);
   const W = PF_LARGURA, H = PF_ALTURA + (duelo ? PF_FAIXA_DUELO : 0), x = 300, larg = W - x - 50;
   const quem = [soLetrasDaFonte(fonte, nome), soLetrasDaFonte(fonte, reserva)].find(temLetra) || "?";
@@ -12542,12 +12542,23 @@ async function desenharPerfil(sharp, { nome, reserva, nivel, dentro, precisa, po
   const fmt = (n) => Number(n || 0).toLocaleString("en-US");
   /* Retrato de herói (em pé, 384x512) cortado no meio pegaria o peito: o
      corte "attention" do sharp procura a parte mais marcante, o rosto. */
-  let fundoBase = sharp(fundo || FUNDO_DA_CYRON)
-    .resize(W, H, { fit: "cover", position: fundoRetrato && sharp.strategy ? sharp.strategy.attention : "centre" });
-  if (efeito === "tingido") fundoBase = fundoBase.blur(4).tint(cor.c2);
-  else if (efeito === "cinza") fundoBase = fundoBase.blur(6).grayscale();
-  else if (efeito === "escurecido") fundoBase = fundoBase.blur(6).modulate({ brightness: 0.55 });
-  else if (efeito !== "nitido") fundoBase = fundoBase.blur(6);
+  let fundoBase;
+  if (fundoGradiente) {
+    /* Fundo liso na cor escolhida (sem foto): um SVG com o gradiente c1->c2.
+       Nao leva efeito -- o gradiente ja' e' a cara do fundo. */
+    fundoBase = sharp(Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">` +
+      `<defs><linearGradient id="fundoGrad" x1="0" y1="0" x2="1" y2="1">` +
+      `<stop offset="0" stop-color="${cor.c1}"/><stop offset="1" stop-color="${cor.c2}"/></linearGradient></defs>` +
+      `<rect width="${W}" height="${H}" fill="url(#fundoGrad)"/></svg>`));
+  } else {
+    fundoBase = sharp(fundo || FUNDO_DA_CYRON)
+      .resize(W, H, { fit: "cover", position: fundoRetrato && sharp.strategy ? sharp.strategy.attention : "centre" });
+    if (efeito === "tingido") fundoBase = fundoBase.blur(4).tint(cor.c2);
+    else if (efeito === "cinza") fundoBase = fundoBase.blur(6).grayscale();
+    else if (efeito === "escurecido") fundoBase = fundoBase.blur(6).modulate({ brightness: 0.55 });
+    else if (efeito !== "nitido") fundoBase = fundoBase.blur(6);
+  }
   const base = await fundoBase.toBuffer();
   const aros = {
     classica: `<circle cx="150" cy="170" r="122" fill="${cor.c1}" opacity="0.7" filter="url(#g)"/><circle cx="150" cy="170" r="118" fill="#FFFFFF"/>`,
@@ -12707,7 +12718,8 @@ async function perfilDe(guild, alvo, servidor, idioma, comEstilo = true) {
       const lingua = achado ? { codigo, nome: achado[3] || achado[1], bandeira: await imagemDaBandeira(codigo).catch(() => null) } : null;
       const args = { nome: alvo.displayName, reserva: alvo.user?.username, ...n, posicao: (Number(acima) || 0) + 1,
         xp, mensagens, foto, fundo, idioma: lingua, duelo, semXp, cor: corPorId(estilo.perfil_cor),
-        moldura: estilo.perfil_moldura, fundoRetrato: estilo.perfil_fundo.startsWith("heroi:"), efeito: estilo.perfil_efeito,
+        moldura: estilo.perfil_moldura, fundoRetrato: estilo.perfil_fundo.startsWith("heroi:"),
+        fundoGradiente: estilo.perfil_fundo === "gradiente", efeito: estilo.perfil_efeito,
         letra: estilo.perfil_letra, frase: estilo.perfil_frase };
       return await desenharPerfil(sharp, args).catch(() => desenharPerfil(sharp, { ...args, fundo: null }));
     }).catch(() => null);
@@ -12777,6 +12789,7 @@ async function perfilGuardado(userId) {
 
 /* O fundo escolhido, do jeito que o desenho recebe (caminho ou bytes). */
 async function fundoDoEstilo(estilo, guild) {
+  if (estilo.perfil_fundo === "gradiente") return null; // sem imagem: o desenho faz o gradiente
   if (estilo.perfil_fundo === "cyron") return FUNDO_DA_CYRON;
   if (estilo.perfil_fundo.startsWith("heroi:")) {
     const p = personagemPorId(estilo.perfil_fundo.slice(6));
