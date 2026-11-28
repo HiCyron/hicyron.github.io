@@ -234,8 +234,8 @@ export const TEXTOS = {
       fields: [
         { name: "🧪 Agora, no beta", value: "Enquanto a CYRON está em beta, todo servidor tem o plano Aliança de graça. Os preços abaixo valem depois do beta." },
         { name: "🆓 Grátis", value: "Tradução por bandeira e botão de tradução, sem limite." },
-        { name: "⭐ Pro · R$ 29,90 ou US$ 6 por mês", value: "Até 5 idiomas, 3 canais copiados, 🖼️ imagem e 🎧 áudio." },
-        { name: "🏆 Aliança · R$ 79 ou US$ 15 por mês", value: "Até 20 idiomas, 10 canais copiados e o triplo de tradução e de áudio." },
+        { name: "⭐ Pro · R$ 9,90 ou US$ 2 por mês", value: "Até 5 idiomas, 3 canais copiados, 🖼️ imagem e 🎧 áudio." },
+        { name: "🏆 Aliança · R$ 19,90 ou US$ 4 por mês", value: "Até 20 idiomas, 10 canais copiados e o triplo de tradução e de áudio." },
         { name: "🇧🇷 Pagar no Brasil", value: "No /cyron, toque em 💠 Pagar com Pix. O plano liga sozinho quando o Pix cai." },
         { name: "🌍 Pagar de fora do Brasil", value: `Chame no privado o contato oficial ${CONTATO} com o plano e o nome do seu servidor. A gente combina com você, sem expor seus dados no chat.` },
         { name: "🔒 Segurança", value: `Só ${CONTATO} vende a CYRON, e ele nunca chama primeiro. Não mande dados de pagamento em chat público.` },
@@ -247,8 +247,8 @@ export const TEXTOS = {
       fields: [
         { name: "🧪 Right now, in beta", value: "While CYRON is in beta, every server gets the Alliance plan for free. The prices below apply after the beta." },
         { name: "🆓 Free", value: "Flag translation and the translate button, unlimited." },
-        { name: "⭐ Pro · US$ 6 (R$ 29.90) per month", value: "Up to 5 languages, 3 mirrored channels, 🖼️ images and 🎧 audio." },
-        { name: "🏆 Alliance · US$ 15 (R$ 79) per month", value: "Up to 20 languages, 10 mirrored channels and triple the translation and audio." },
+        { name: "⭐ Pro · US$ 2 (R$ 9.90) per month", value: "Up to 5 languages, 3 mirrored channels, 🖼️ images and 🎧 audio." },
+        { name: "🏆 Alliance · US$ 4 (R$ 19.90) per month", value: "Up to 20 languages, 10 mirrored channels and triple the translation and audio." },
         { name: "🇧🇷 Paying in Brazil", value: "In /cyron, tap 💠 Pagar com Pix. The plan turns on by itself when the Pix lands." },
         { name: "🌍 Paying from outside Brazil", value: `DM the official contact ${CONTATO} with the plan and your server's name. We'll arrange it with you, without exposing your data in the chat.` },
         { name: "🔒 Safety", value: `Only ${CONTATO} sells CYRON, and it never messages first. Never post payment details in a public chat.` },
