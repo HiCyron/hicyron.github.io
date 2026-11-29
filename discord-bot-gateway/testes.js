@@ -3555,6 +3555,39 @@ function conferirCartao(onde, embed, componentes = []) {
     [faixaDaSku("100000000000000001"), faixaDaSku("100000000000000002"), faixaDaSku("999"), faixaDaSku("")],
     ["pro", "alianca", null, null]);
   globalThis.SKU_PRO = ""; globalThis.SKU_ALIANCA = "";
+  /* O convite no privado depois de escolher o idioma: uma vez na vida, com
+     teto por hora, e só para a escolha de verdade (não para quem só leu uma
+     tradução). */
+  {
+    const { CONVITE_DO_IDIOMA_POR_HORA, cabeConviteDoIdioma, mensagemDoConviteDoIdioma } =
+      carregar(["COR_OK", "CONVITE_DO_IDIOMA_POR_HORA", "cabeConviteDoIdioma", "mensagemDoConviteDoIdioma"]);
+    const estado = { desde: 0, quantos: 0 };
+    verdade("convite: a primeira hora começa vazia", cabeConviteDoIdioma(estado, 10_000_000));
+    estado.quantos = CONVITE_DO_IDIOMA_POR_HORA;
+    verdade("convite: no teto da hora, não manda", !cabeConviteDoIdioma(estado, 10_000_000 + 60_000));
+    verdade("convite: passou uma hora, o teto zera", cabeConviteDoIdioma(estado, 10_000_000 + 3600_000));
+    ok("e zerou de verdade", estado.quantos, 0);
+    const { embed, linha } = mensagemDoConviteDoIdioma("Inglês", "https://discord.com/oauth2/authorize?client_id=1");
+    conferirCartao("o convite do idioma", embed, [linha]);
+    verdade("o convite fala do idioma escolhido", embed.title.includes("Inglês") && embed.description.includes("Inglês"));
+    verdade("e avisa que é a única mensagem", /única mensagem/.test(embed.footer.text));
+    ok("dois botões de link: instalar e o site", linha.components.map((c) => [c.style, c.url]),
+      [[5, "https://discord.com/oauth2/authorize?client_id=1"], [5, "https://hicyron.github.io/"]]);
+    const corpo = pedaco("mandarConviteDoIdioma");
+    verdade("marca antes de mandar (dois cliques não viram duas DMs)",
+      corpo.indexOf("marcarConviteDoIdioma(") > 0 && corpo.indexOf("marcarConviteDoIdioma(") < corpo.indexOf("user.send("));
+    verdade("e só marca quem ainda não tinha recebido", /convite_dm_em=is\.null/.test(pedaco("marcarConviteDoIdioma")));
+    verdade("bot não recebe convite", /user\.bot/.test(corpo));
+    const sem = semComentarios(fonte);
+    verdade("a escolha pelo menu do servidor manda o convite",
+      /await salvarIdiomaJogador\(inter\.user\.id, idioma\);\s*\}\s*catch[^]*?mandarConviteDoIdioma\(inter\.user, idioma, inter\.guildId\)/.test(sem));
+    verdade("e o /mylanguage dentro de servidor também",
+      /salvarIdiomaJogador\(inter\.user\.id, novo\);\s*if \(inter\.guildId\) mandarConviteDoIdioma\(inter\.user, novo, inter\.guildId\)/.test(sem));
+    ok("ler uma tradução não manda convite (só as duas escolhas de verdade chamam)",
+      (sem.match(/mandarConviteDoIdioma\(/g) || []).length, 3);
+    const sql = readFileSync(`${aqui}/../supabase/migracoes/029-convite-do-idioma.sql`, "utf8");
+    verdade("a coluna do convite existe na migração", /add column if not exists convite_dm_em timestamptz/.test(sql));
+  }
   for (const aba of ["resumo", "traducao", "uso", "agenda", "plano"]) {
     const linhas = componentesDoPainel({ id: "s1", plano: "gratis" }, [], { fontes: 10, idiomas: 20 }, [{}, {}],
       [{ id: "c1", name: "geral" }], aba);
