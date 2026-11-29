@@ -26710,6 +26710,92 @@ async function salvarIdiomaJogador(userId, idioma) {
   if (!r.ok) throw new Error(`salvar idioma ${r.status}`);
 }
 
+/* ---------------- o convite no privado, depois de escolher o idioma ----------
+
+   Quem escolhe o idioma num servidor recebe UMA mensagem no privado, na lingua
+   que acabou de escolher. O idioma fica na conta da pessoa, e nao no servidor:
+   em qualquer outro servidor com a CYRON ela ja' entra lendo tudo. E' o gancho
+   para a CYRON ir junto quando a alianca esfria e o jogador muda de casa --
+   servidor de jogo esfria depois de uns dias, e quem sai leva o que gostou.
+
+   Por que assim, e nao de outro jeito:
+   - E' resposta a um clique da propria pessoa, e uma vez na vida
+     (convite_dm_em em discord_idioma_jogador). DM que ninguem pediu -- quando
+     a pessoa sai do servidor, por exemplo -- e' spam para o Discord, leva
+     denuncia e bot com denuncia vai para a quarentena.
+   - A marca e' gravada ANTES de mandar, com o filtro "ainda vazia": dois
+     cliques ao mesmo tempo nao viram duas mensagens. Se o envio falha (DM
+     fechada), fica marcado assim mesmo: nao insisto.
+   - Teto por hora: servidor grande escolhendo idioma todo de uma vez nao vira
+     uma rajada de DMs novas, que e' o desenho que o Discord pune. Passou do
+     teto, nao marca -- a pessoa recebe numa proxima escolha.
+   - O rodape diz que e' a unica. Quem sabe que nao vem mais nada nao denuncia.
+   - Frases inteiras e simples: o texto vai pelo tradutor automatico, e frase
+     curta de venda e' onde ele quebra. */
+const CONVITE_DO_IDIOMA_POR_HORA = 60;
+const conviteDoIdiomaNaHora = { desde: 0, quantos: 0 };
+
+function cabeConviteDoIdioma(estado, agora = Date.now()) {
+  if (agora - estado.desde >= 3600_000) { estado.desde = agora; estado.quantos = 0; }
+  return estado.quantos < CONVITE_DO_IDIOMA_POR_HORA;
+}
+
+function mensagemDoConviteDoIdioma(nome, convite) {
+  return {
+    embed: {
+      color: COR_OK,
+      title: `🎉 Idioma salvo: ${nome}`,
+      description:
+        `Pronto! A partir de agora, eu mostro as conversas para você em **${nome}**.\n\n` +
+        `🌍 **O seu idioma vai com você.** Em qualquer servidor onde eu estou, você já entra lendo tudo em ${nome}. ` +
+        "Você não precisa configurar de novo.\n\n" +
+        "🏰 Você mudou de aliança ou tem outro servidor? Me adicione lá e faça o teste. O plano grátis não vence nunca.",
+      footer: { text: "Esta é a única mensagem que eu mando sobre isso." },
+      ...fotoDaCyron("amei"),
+    },
+    linha: { type: 1, components: [
+      { type: 2, style: 5, emoji: { name: "➕" }, label: "Adicionar a outro servidor", url: convite },
+      { type: 2, style: 5, emoji: { name: "🌐" }, label: "Conhecer a CYRON", url: "https://hicyron.github.io/" },
+    ] },
+  };
+}
+
+/* true so' para quem ainda nao tinha recebido -- e ja' deixa marcado. */
+async function marcarConviteDoIdioma(userId) {
+  const r = await fetch(`${SB_URL}/rest/v1/discord_idioma_jogador?discord_user_id=eq.${userId}&convite_dm_em=is.null`, {
+    method: "PATCH",
+    headers: {
+      apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify({ convite_dm_em: new Date().toISOString() }),
+  });
+  if (!r.ok) return false;
+  return ((await r.json().catch(() => [])) || []).length > 0;
+}
+
+async function mandarConviteDoIdioma(user, idioma, guildId) {
+  if (!user || user.bot || !/^\d{5,25}$/.test(String(user.id))) return false;
+  if (!cabeConviteDoIdioma(conviteDoIdiomaNaHora)) {
+    rastrear("convite-idioma", "teto-da-hora", { guild: guildId, usuario: user.id });
+    return false;
+  }
+  if (!(await marcarConviteDoIdioma(user.id))) return false;
+  conviteDoIdiomaNaHora.quantos++;
+  const { embed, linha } = mensagemDoConviteDoIdioma(nomeDoIdioma(idioma) || idioma, linkDeConvite());
+  const final = await traduzirEmbed(embed, idioma, await motorDoGuild(guildId));
+  const botoes = await traduzirLinha(linha, idioma);
+  try {
+    await user.send({ embeds: [final], components: [botoes] });
+  } catch {
+    /* DM fechada: fica marcado, e nao tento de novo. */
+    rastrear("convite-idioma", "dm-fechada", { guild: guildId, usuario: user.id });
+    return false;
+  }
+  rastrear("convite-idioma", "mandado", { guild: guildId, usuario: user.id, detalhe: idioma });
+  return true;
+}
+
 
 async function rpc(fn, corpo) {
   const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
@@ -26888,6 +26974,9 @@ async function cliqueEscolherIdioma(inter) {
     return responder(inter, { title: "❌ Não deu",
       description: "Não consegui salvar agora. Tente de novo em instantes." }, { idioma: "pt" });
   }
+  /* A primeira escolha num servidor ganha o convite no privado (uma vez so'). */
+  mandarConviteDoIdioma(inter.user, idioma, inter.guildId)
+    .catch((e) => console.error("convite do idioma:", e?.message || e));
 
   if (ehBoasVindas) {
     const traduzido = await traduzirEmbed(embedOriginal, idioma, await motorDoGuild(inter.guildId));
@@ -28743,6 +28832,8 @@ async function comandoDeInteracao(inter) {
     }
     await inter.deferReply({ flags: 64 });
     await salvarIdiomaJogador(inter.user.id, novo);
+    if (inter.guildId) mandarConviteDoIdioma(inter.user, novo, inter.guildId)
+      .catch((e) => console.error("convite do idioma:", e?.message || e));
     /* Dentro de um servidor onde essa lingua nao vira sala: a mesma tela do
        menu (limite, salas que existem, a 🌍, a bandeira) -- e a montagem ja',
        para a 🌍 aparecer enquanto a pessoa ainda esta' olhando. */
