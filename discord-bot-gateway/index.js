@@ -1769,6 +1769,63 @@ function textoDoCache(texto) {
   return String(texto ?? "").trim().replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n");
 }
 
+/* A FORMA de uma fala curta de gente, para o cache nao pagar a mesma frase
+   tres vezes.
+
+   "Bom dia", "bom dia!!" e "BOM DIA 😊" sao a mesma frase para o tradutor, e
+   cada uma tinha a sua chave: tres traducoes pagas, em cada lingua da sala.
+   Aqui a fala vira uma BASE (minuscula, sem o enfeite do fim), uma FORMA
+   (como as letras estavam: primeira maiuscula, ou tudo maiusculo) e a CAUDA
+   (os "!!!", os "..." e os emojis do fim). O cache guarda a base; a volta
+   reaplica a forma e cola a cauda.
+
+   - So' fala curta de uma linha: e' onde a repeticao mora, e onde a forma da
+     letra e' facil de reaplicar.
+   - Letra misturada ("vou no Urso", "Guten Morgen", "Bear Trap 20h") fica
+     como esta': ali a maiuscula pode ser nome proprio ou regra da lingua, e
+     minuscular mudaria a traducao.
+   - "?" fica na base: "vai?" e "vai" sao frases diferentes.
+   - Rotulo do bot nao passa por aqui: e' um conjunto fechado, ja' tem cache
+     proprio e nao ganha nada.
+   - A fala que ja' vinha minuscula e sem enfeite nem entra aqui: a chave e' a
+     mesma de antes, e o que o banco guardou continua valendo. */
+const CAUDA_DA_FALA = /(?:[\s!.…！。]|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D)+$/u;
+const FALA_CURTA = 80;
+
+function primeiraMaiuscula(t) {
+  return String(t).replace(/\p{L}/u, (l) => l.toUpperCase());
+}
+
+function moldeDaFala(texto) {
+  const t = String(texto ?? "");
+  if (!t || t.length > FALA_CURTA || t.includes("\n")) return null;
+  const cauda = (t.match(CAUDA_DA_FALA) || [""])[0];
+  let base = t.slice(0, t.length - cauda.length);
+  if (!/\p{L}/u.test(base)) return null;
+  const minuscula = base.toLowerCase();
+  let forma = "igual";
+  if (base === minuscula) {
+    forma = "igual";
+  } else if (base === base.toUpperCase() && (base.match(/\p{L}/gu) || []).length >= 2) {
+    forma = "maiuscula"; base = minuscula;
+  } else if (base === primeiraMaiuscula(minuscula)) {
+    forma = "frase"; base = minuscula;
+  }
+  if (base === t) return null;
+  return { base, forma, cauda };
+}
+
+/* A volta: a forma das letras de novo, e a cauda colada. Se o tradutor pos
+   ponto final e a cauda ja' traz pontuacao, o ponto dele sai -- senao viria
+   "Thank you.!!". */
+function vestirFala(traduzido, molde) {
+  let t = String(traduzido);
+  if (molde.forma === "maiuscula") t = t.toUpperCase();
+  else if (molde.forma === "frase") t = primeiraMaiuscula(t);
+  if (/^\s*[!.…！。]/u.test(molde.cauda)) t = t.replace(/[.。]+$/u, "");
+  return t + molde.cauda;
+}
+
 async function traduzirComCache(texto, alvo, motor = MOTOR_AUTO) {
   /* As bordas voltam como vieram: ha quem traduza pedacos de uma frase e
      cole um no outro, e o espaco da emenda nao pode sumir no caminho. */
@@ -1776,6 +1833,11 @@ async function traduzirComCache(texto, alvo, motor = MOTOR_AUTO) {
   const nucleo = textoDoCache(bruto);
   if (!nucleo) return bruto;
   const antes = bruto.match(/^\s*/)[0], depois = bruto.match(/\s*$/)[0];
+  const molde = ehTextoDoBot() ? null : moldeDaFala(nucleo);
+  if (molde) {
+    const saiu = await traduzirNucleo(molde.base, alvo, motor);
+    return saiu ? antes + vestirFala(saiu, molde) + depois : saiu;
+  }
   const saiu = await traduzirNucleo(nucleo, alvo, motor);
   return saiu ? antes + saiu + depois : saiu;
 }

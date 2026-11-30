@@ -5137,7 +5137,7 @@ function conferirCartao(onde, embed, componentes = []) {
     globalThis.traduzir = async (t) => { traduziu++; return `[${t}]`; };
     globalThis.sbPost = async () => {};
     globalThis.anotarUso = () => {};
-    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "traduzirComCache", "traduzirNucleo"]);
+    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "CAUDA_DA_FALA", "FALA_CURTA", "primeiraMaiuscula", "moldeDaFala", "vestirFala", "traduzirComCache", "traduzirNucleo"]);
     ok("a primeira vez traduz", await C.traduzirComCache("kkk", "en"), "[kkk]");
     ok("a segunda sai da memória", await C.traduzirComCache("kkk", "en"), "[kkk]");
     ok("sem ir ao banco de novo nem ao tradutor", [noBanco, traduziu], [1, 1]);
@@ -5157,6 +5157,39 @@ function conferirCartao(onde, embed, componentes = []) {
     verdade("a memória tem teto", C.traducoesNaMemoria.size <= C.MAX_NA_MEMORIA);
   }
 
+  /* ---- a forma da fala: "Bom dia", "bom dia!!" e "BOM DIA 😊" pagam uma vez ---- */
+  {
+    const { createHash } = await import("node:crypto");
+    globalThis.createHash = createHash;
+    globalThis.MAX_CACHE = 400;
+    globalThis.MOTOR_AUTO = { tipo: "auto" };
+    const pedidos = [];
+    globalThis.doCache = async () => null;
+    globalThis.traduzir = async (t) => { pedidos.push(t); return t === "obrigado" ? "thank you." : `good morning`; };
+    globalThis.sbPost = async () => {};
+    globalThis.anotarUso = () => {};
+    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "CAUDA_DA_FALA",
+      "FALA_CURTA", "primeiraMaiuscula", "moldeDaFala", "vestirFala", "traduzirComCache", "traduzirNucleo"]);
+    ok("primeira maiúscula volta com primeira maiúscula", await C.traduzirComCache("Bom dia", "en"), "Good morning");
+    ok("tudo maiúsculo volta tudo maiúsculo", await C.traduzirComCache("BOM DIA", "en"), "GOOD MORNING");
+    ok("o enfeite do fim volta colado", await C.traduzirComCache("bom dia!!", "en"), "good morning!!");
+    ok("e o emoji também", await C.traduzirComCache("Bom dia 😊", "en"), "Good morning 😊");
+    ok("as quatro formas pagaram uma tradução só", pedidos, ["bom dia"]);
+    ok("o ponto do tradutor não dobra com a pontuação da pessoa", await C.traduzirComCache("Obrigado!!!", "en"), "Thank you!!!");
+    ok("\"?\" fica na frase: \"vai?\" e \"vai\" são frases diferentes", C.moldeDaFala("Vai?")?.base, "vai?");
+    ok("letra misturada fica como está (pode ser nome próprio)", C.moldeDaFala("vou no Urso"), null);
+    ok("alemão com substantivo maiúsculo fica como está", C.moldeDaFala("Guten Morgen"), null);
+    ok("fala minúscula e limpa nem entra: a chave é a de antes", C.moldeDaFala("rally saindo às 20h"), null);
+    ok("aviso de várias linhas fica de fora", C.moldeDaFala("Bom dia\nRally às 20h"), null);
+    ok("fala longa fica de fora", C.moldeDaFala("A".repeat(C.FALA_CURTA) + " b"), null);
+    ok("chinês sem enfeite fica como está", C.moldeDaFala("谢谢"), null);
+    ok("chinês com o ponto de exclamação largo perde só o enfeite", C.moldeDaFala("谢谢！")?.base, "谢谢");
+    ok("marcador de menção fica intacto", C.moldeDaFala("Obrigado %%0%%")?.base, "obrigado %%0%%");
+    const antes = pedidos.length;
+    const rotulo = await comoTextoDoBot(() => C.traduzirComCache("Sua agenda!", "en"));
+    ok("rótulo do bot não passa pela forma (vai inteiro, como sempre)", [pedidos.slice(antes), rotulo], [["Sua agenda!"], "good morning"]);
+  }
+
   /* ---- texto do bot x mensagem de gente: o grafico so' conta gente ---- */
   {
     let usos = [];
@@ -5164,7 +5197,7 @@ function conferirCartao(onde, embed, componentes = []) {
     globalThis.doCache = async () => "do banco";
     globalThis.traduzir = async (t) => `[${t}]`;
     globalThis.sbPost = async () => {};
-    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "traduzirComCache", "traduzirNucleo"]);
+    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "CAUDA_DA_FALA", "FALA_CURTA", "primeiraMaiuscula", "moldeDaFala", "vestirFala", "traduzirComCache", "traduzirNucleo"]);
     await C.traduzirComCache("mensagem de gente", "en");
     ok("mensagem de gente vinda do cache conta no uso", usos, [{ cache: 1 }]);
     usos = [];
