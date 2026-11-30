@@ -198,6 +198,9 @@ Object.assign(globalThis, carregar(["rastroPendente", "RASTRO_MAX", "rastrear"])
    usa (o duelo, o herói pego, a inscrição, as carinhas dos botões) sai com a
    reserva de sempre. */
 Object.assign(globalThis, carregar(["EMOJIS_DA_CYRON", "emojiPequeno", "emojiDaCyron", "carinha", "fotoDaCyron"]));
+/* O que o Discord diz de cada anexo (spoiler, conteúdo sensível): o espelho,
+   a imagem traduzida e a leitura do calendário perguntam. */
+Object.assign(globalThis, carregar(["ANEXO_SPOILER", "ANEXO_SENSIVEL", "bitsDoAnexo", "anexoSensivel", "anexoSpoiler", "nomeDaCopia"]));
 /* O botão 🐻 dos avisos do Urso: todo aviso de evento pergunta se é do Urso
    (e, em teste, se é o painel). Fica no escopo de todos, como os emojis. */
 Object.assign(globalThis, carregar(["URSO", "ehEventoDoUrso", "heroisNoUrso", "botaoDoUrso"]));
@@ -3640,6 +3643,27 @@ function conferirCartao(onde, embed, componentes = []) {
   const painel = readFileSync(`${aqui}/../cyron/painel.html`, "utf8");
   verdade("e mostra os dois botões", /s\.pagarPro/.test(painel) && /Aliança R\$ 19,90\/mês/.test(painel));
   const site = readFileSync(`${aqui}/../cyron/index.html`, "utf8");
+  /* O cartão do link no Discord (Component Embeds): JSON no HTML, até 3000
+     bytes, um Container no topo e só os tipos que o Discord aceita ali. Um
+     campo a mais e o Discord descarta o cartão inteiro, calado. */
+  {
+    const m = site.match(/<script id="discord:component-embed" type="application\/json">([^<]+)<\/script>/);
+    verdade("o site tem o cartão do Discord dentro do <head>", !!m && site.indexOf(m[0]) < site.indexOf("</head>"));
+    const bruto = m ? m[1] : "{}";
+    verdade("o cartão cabe nos 3000 bytes", Buffer.byteLength(bruto) <= 3000);
+    const cartao = JSON.parse(bruto);
+    ok("no topo, um Container (17) e mais nada", [Object.keys(cartao), cartao.component?.type], [["component"], 17]);
+    const tipos = [];
+    const andar = (c) => { tipos.push(c.type); (c.components || []).forEach(andar); if (c.accessory) andar(c.accessory); };
+    (cartao.component?.components || []).forEach(andar);
+    verdade("só tipos aceitos no cartão (1, 2, 9, 10, 11, 12, 14)", tipos.every((x) => [1, 2, 9, 10, 11, 12, 14].includes(x)));
+    const botoes = [];
+    const acharBotoes = (c) => { if (c.type === 2) botoes.push(c); (c.components || []).forEach(acharBotoes); };
+    acharBotoes(cartao.component || {});
+    verdade("botão só de link (style 5), com as chaves permitidas",
+      botoes.length > 0 && botoes.every((b) => b.style === 5 && Object.keys(b).every((k) => ["id", "type", "url", "style", "label", "emoji", "disabled"].includes(k))));
+    verdade("imagens em endereço https completo", [...bruto.matchAll(/"url":"([^"]+)"/g)].every(([, u]) => u.startsWith("https://")));
+  }
   verdade("a tabela do site tem as três colunas com os preços",
     /R\$ 9,90/.test(site) && /R\$ 19,90/.test(site) && />Aliança</.test(site));
   const sql = readFileSync(`${aqui}/../supabase/migracoes/004-niveis.sql`, "utf8").replace(/^\s*--.*$/gm, "");
@@ -5137,7 +5161,7 @@ function conferirCartao(onde, embed, componentes = []) {
     globalThis.traduzir = async (t) => { traduziu++; return `[${t}]`; };
     globalThis.sbPost = async () => {};
     globalThis.anotarUso = () => {};
-    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "traduzirComCache", "traduzirNucleo"]);
+    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "CAUDA_DA_FALA", "FALA_CURTA", "primeiraMaiuscula", "moldeDaFala", "vestirFala", "traduzirComCache", "traduzirNucleo"]);
     ok("a primeira vez traduz", await C.traduzirComCache("kkk", "en"), "[kkk]");
     ok("a segunda sai da memória", await C.traduzirComCache("kkk", "en"), "[kkk]");
     ok("sem ir ao banco de novo nem ao tradutor", [noBanco, traduziu], [1, 1]);
@@ -5157,6 +5181,39 @@ function conferirCartao(onde, embed, componentes = []) {
     verdade("a memória tem teto", C.traducoesNaMemoria.size <= C.MAX_NA_MEMORIA);
   }
 
+  /* ---- a forma da fala: "Bom dia", "bom dia!!" e "BOM DIA 😊" pagam uma vez ---- */
+  {
+    const { createHash } = await import("node:crypto");
+    globalThis.createHash = createHash;
+    globalThis.MAX_CACHE = 400;
+    globalThis.MOTOR_AUTO = { tipo: "auto" };
+    const pedidos = [];
+    globalThis.doCache = async () => null;
+    globalThis.traduzir = async (t) => { pedidos.push(t); return t === "obrigado" ? "thank you." : `good morning`; };
+    globalThis.sbPost = async () => {};
+    globalThis.anotarUso = () => {};
+    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "CAUDA_DA_FALA",
+      "FALA_CURTA", "primeiraMaiuscula", "moldeDaFala", "vestirFala", "traduzirComCache", "traduzirNucleo"]);
+    ok("primeira maiúscula volta com primeira maiúscula", await C.traduzirComCache("Bom dia", "en"), "Good morning");
+    ok("tudo maiúsculo volta tudo maiúsculo", await C.traduzirComCache("BOM DIA", "en"), "GOOD MORNING");
+    ok("o enfeite do fim volta colado", await C.traduzirComCache("bom dia!!", "en"), "good morning!!");
+    ok("e o emoji também", await C.traduzirComCache("Bom dia 😊", "en"), "Good morning 😊");
+    ok("as quatro formas pagaram uma tradução só", pedidos, ["bom dia"]);
+    ok("o ponto do tradutor não dobra com a pontuação da pessoa", await C.traduzirComCache("Obrigado!!!", "en"), "Thank you!!!");
+    ok("\"?\" fica na frase: \"vai?\" e \"vai\" são frases diferentes", C.moldeDaFala("Vai?")?.base, "vai?");
+    ok("letra misturada fica como está (pode ser nome próprio)", C.moldeDaFala("vou no Urso"), null);
+    ok("alemão com substantivo maiúsculo fica como está", C.moldeDaFala("Guten Morgen"), null);
+    ok("fala minúscula e limpa nem entra: a chave é a de antes", C.moldeDaFala("rally saindo às 20h"), null);
+    ok("aviso de várias linhas fica de fora", C.moldeDaFala("Bom dia\nRally às 20h"), null);
+    ok("fala longa fica de fora", C.moldeDaFala("A".repeat(C.FALA_CURTA) + " b"), null);
+    ok("chinês sem enfeite fica como está", C.moldeDaFala("谢谢"), null);
+    ok("chinês com o ponto de exclamação largo perde só o enfeite", C.moldeDaFala("谢谢！")?.base, "谢谢");
+    ok("marcador de menção fica intacto", C.moldeDaFala("Obrigado %%0%%")?.base, "obrigado %%0%%");
+    const antes = pedidos.length;
+    const rotulo = await comoTextoDoBot(() => C.traduzirComCache("Sua agenda!", "en"));
+    ok("rótulo do bot não passa pela forma (vai inteiro, como sempre)", [pedidos.slice(antes), rotulo], [["Sua agenda!"], "good morning"]);
+  }
+
   /* ---- texto do bot x mensagem de gente: o grafico so' conta gente ---- */
   {
     let usos = [];
@@ -5164,7 +5221,7 @@ function conferirCartao(onde, embed, componentes = []) {
     globalThis.doCache = async () => "do banco";
     globalThis.traduzir = async (t) => `[${t}]`;
     globalThis.sbPost = async () => {};
-    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "traduzirComCache", "traduzirNucleo"]);
+    const C = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "CAUDA_DA_FALA", "FALA_CURTA", "primeiraMaiuscula", "moldeDaFala", "vestirFala", "traduzirComCache", "traduzirNucleo"]);
     await C.traduzirComCache("mensagem de gente", "en");
     ok("mensagem de gente vinda do cache conta no uso", usos, [{ cache: 1 }]);
     usos = [];
@@ -10426,6 +10483,29 @@ function conferirCartao(onde, embed, componentes = []) {
 
   ok("o endereço da fala é montado a partir dos três ids",
     enderecoDaFala(msgCom([])), "https://discord.com/channels/11/77/999");
+
+  /* Spoiler e conteúdo sensível (flags do Discord). */
+  {
+    const antesF = globalThis.fetch;
+    let baixou = 0;
+    globalThis.fetch = async () => { baixou++; return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) }; };
+    try {
+      const escondida = { size: 10, name: "final.png", contentType: "image/png", url: "https://cdn/e", flags: { bitfield: 1 << 3 } };
+      const jaComPrefixo = { size: 10, name: "SPOILER_mapa.png", contentType: "image/png", url: "https://cdn/m", flags: 0 };
+      const explicita = { size: 10, name: "x.png", contentType: "image/png", url: "https://cdn/x?ex=CADUCA", flags: { bitfield: 1 << 4 } };
+      const violenta = { size: 10, name: "y.png", contentType: "image/png", url: "https://cdn/y", flags: 1 << 6 };
+      const r = await baixarAnexos(msgCom([escondida, jaComPrefixo, explicita, violenta]));
+      ok("spoiler continua spoiler na cópia (e o prefixo não dobra)", r.arquivos.map((a) => a.name), ["SPOILER_final.png", "SPOILER_mapa.png"]);
+      ok("imagem marcada como sensível não é baixada nem reenviada", baixou, 2);
+      verdade("vai só o link para a fala original, com o aviso sem palavra",
+        r.links.length === 2 && r.links.every((l) => l.startsWith("⚠️🔞") && l.includes("https://discord.com/channels/11/77/999")));
+      verdade("e nunca a URL assinada", !r.links.join(" ").includes("ex=CADUCA"));
+      verdade("automutilação também conta como sensível", anexoSensivel({ flags: 1 << 7 }));
+      verdade("anexo comum não é sensível nem spoiler", !anexoSensivel({ flags: 1 << 5 }) && !anexoSpoiler({ name: "a.png", flags: 1 << 5 }));
+    } finally {
+      globalThis.fetch = antesF;
+    }
+  }
   ok("sem os ids não inventa endereço",
     enderecoDaFala({ id: "1" }), "");
 
