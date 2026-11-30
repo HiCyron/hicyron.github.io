@@ -198,6 +198,9 @@ Object.assign(globalThis, carregar(["rastroPendente", "RASTRO_MAX", "rastrear"])
    usa (o duelo, o herói pego, a inscrição, as carinhas dos botões) sai com a
    reserva de sempre. */
 Object.assign(globalThis, carregar(["EMOJIS_DA_CYRON", "emojiPequeno", "emojiDaCyron", "carinha", "fotoDaCyron"]));
+/* O que o Discord diz de cada anexo (spoiler, conteúdo sensível): o espelho,
+   a imagem traduzida e a leitura do calendário perguntam. */
+Object.assign(globalThis, carregar(["ANEXO_SPOILER", "ANEXO_SENSIVEL", "bitsDoAnexo", "anexoSensivel", "anexoSpoiler", "nomeDaCopia"]));
 /* O botão 🐻 dos avisos do Urso: todo aviso de evento pergunta se é do Urso
    (e, em teste, se é o painel). Fica no escopo de todos, como os emojis. */
 Object.assign(globalThis, carregar(["URSO", "ehEventoDoUrso", "heroisNoUrso", "botaoDoUrso"]));
@@ -3640,6 +3643,27 @@ function conferirCartao(onde, embed, componentes = []) {
   const painel = readFileSync(`${aqui}/../cyron/painel.html`, "utf8");
   verdade("e mostra os dois botões", /s\.pagarPro/.test(painel) && /Aliança R\$ 19,90\/mês/.test(painel));
   const site = readFileSync(`${aqui}/../cyron/index.html`, "utf8");
+  /* O cartão do link no Discord (Component Embeds): JSON no HTML, até 3000
+     bytes, um Container no topo e só os tipos que o Discord aceita ali. Um
+     campo a mais e o Discord descarta o cartão inteiro, calado. */
+  {
+    const m = site.match(/<script id="discord:component-embed" type="application\/json">([^<]+)<\/script>/);
+    verdade("o site tem o cartão do Discord dentro do <head>", !!m && site.indexOf(m[0]) < site.indexOf("</head>"));
+    const bruto = m ? m[1] : "{}";
+    verdade("o cartão cabe nos 3000 bytes", Buffer.byteLength(bruto) <= 3000);
+    const cartao = JSON.parse(bruto);
+    ok("no topo, um Container (17) e mais nada", [Object.keys(cartao), cartao.component?.type], [["component"], 17]);
+    const tipos = [];
+    const andar = (c) => { tipos.push(c.type); (c.components || []).forEach(andar); if (c.accessory) andar(c.accessory); };
+    (cartao.component?.components || []).forEach(andar);
+    verdade("só tipos aceitos no cartão (1, 2, 9, 10, 11, 12, 14)", tipos.every((x) => [1, 2, 9, 10, 11, 12, 14].includes(x)));
+    const botoes = [];
+    const acharBotoes = (c) => { if (c.type === 2) botoes.push(c); (c.components || []).forEach(acharBotoes); };
+    acharBotoes(cartao.component || {});
+    verdade("botão só de link (style 5), com as chaves permitidas",
+      botoes.length > 0 && botoes.every((b) => b.style === 5 && Object.keys(b).every((k) => ["id", "type", "url", "style", "label", "emoji", "disabled"].includes(k))));
+    verdade("imagens em endereço https completo", [...bruto.matchAll(/"url":"([^"]+)"/g)].every(([, u]) => u.startsWith("https://")));
+  }
   verdade("a tabela do site tem as três colunas com os preços",
     /R\$ 9,90/.test(site) && /R\$ 19,90/.test(site) && />Aliança</.test(site));
   const sql = readFileSync(`${aqui}/../supabase/migracoes/004-niveis.sql`, "utf8").replace(/^\s*--.*$/gm, "");
@@ -10459,6 +10483,29 @@ function conferirCartao(onde, embed, componentes = []) {
 
   ok("o endereço da fala é montado a partir dos três ids",
     enderecoDaFala(msgCom([])), "https://discord.com/channels/11/77/999");
+
+  /* Spoiler e conteúdo sensível (flags do Discord). */
+  {
+    const antesF = globalThis.fetch;
+    let baixou = 0;
+    globalThis.fetch = async () => { baixou++; return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) }; };
+    try {
+      const escondida = { size: 10, name: "final.png", contentType: "image/png", url: "https://cdn/e", flags: { bitfield: 1 << 3 } };
+      const jaComPrefixo = { size: 10, name: "SPOILER_mapa.png", contentType: "image/png", url: "https://cdn/m", flags: 0 };
+      const explicita = { size: 10, name: "x.png", contentType: "image/png", url: "https://cdn/x?ex=CADUCA", flags: { bitfield: 1 << 4 } };
+      const violenta = { size: 10, name: "y.png", contentType: "image/png", url: "https://cdn/y", flags: 1 << 6 };
+      const r = await baixarAnexos(msgCom([escondida, jaComPrefixo, explicita, violenta]));
+      ok("spoiler continua spoiler na cópia (e o prefixo não dobra)", r.arquivos.map((a) => a.name), ["SPOILER_final.png", "SPOILER_mapa.png"]);
+      ok("imagem marcada como sensível não é baixada nem reenviada", baixou, 2);
+      verdade("vai só o link para a fala original, com o aviso sem palavra",
+        r.links.length === 2 && r.links.every((l) => l.startsWith("⚠️🔞") && l.includes("https://discord.com/channels/11/77/999")));
+      verdade("e nunca a URL assinada", !r.links.join(" ").includes("ex=CADUCA"));
+      verdade("automutilação também conta como sensível", anexoSensivel({ flags: 1 << 7 }));
+      verdade("anexo comum não é sensível nem spoiler", !anexoSensivel({ flags: 1 << 5 }) && !anexoSpoiler({ name: "a.png", flags: 1 << 5 }));
+    } finally {
+      globalThis.fetch = antesF;
+    }
+  }
   ok("sem os ids não inventa endereço",
     enderecoDaFala({ id: "1" }), "");
 

@@ -2444,11 +2444,47 @@ function enderecoDaFala(msg) {
   return `https://discord.com/channels/${g}/${msg.channelId}/${msg.id}`;
 }
 
+/* O que o Discord diz de cada anexo, nos bits de `flags`.
+
+   - SPOILER (1<<3): a pessoa escondeu a imagem. A copia saia ABERTA nas
+     outras salas -- quem escondeu o final do evento numa sala via ele exposto
+     em todas as outras. A copia agora vai com o prefixo SPOILER_, que o
+     Discord ainda respeita (desde 24/06/2026 tem tambem o is_spoiler, e nem
+     todo spoiler traz o prefixo no nome -- por isso olho os dois).
+   - EXPLICITO (1<<4), VIOLENCIA (1<<6) e AUTOMUTILACAO (1<<7): a varredura
+     do Discord marcou (desde 28/10/2026). Isso eu NAO copio para sala
+     nenhuma -- republicar e' assumir a imagem, e e' denuncia na conta da
+     CYRON. Vai so' o link para a fala original, onde as regras do servidor e
+     o borrao do Discord ja' valem. Nem leio nem desenho por cima.
+   A marca pode chegar DEPOIS, numa edicao da mensagem: a varredura nem
+   sempre termina antes de eu copiar. Isto pega o que ja' veio marcado. */
+const ANEXO_SPOILER = 1 << 3;
+const ANEXO_SENSIVEL = 16 | 64 | 128; // 1<<4 explicito, 1<<6 violencia, 1<<7 automutilacao
+function bitsDoAnexo(a) {
+  const f = a?.flags;
+  return Number(f?.bitfield ?? f ?? 0) || 0;
+}
+function anexoSensivel(a) { return (bitsDoAnexo(a) & ANEXO_SENSIVEL) !== 0; }
+function anexoSpoiler(a) {
+  return (bitsDoAnexo(a) & ANEXO_SPOILER) !== 0 || a?.spoiler === true || /^SPOILER_/i.test(a?.name || "");
+}
+function nomeDaCopia(a) {
+  const n = a?.name || "arquivo";
+  return anexoSpoiler(a) && !/^SPOILER_/i.test(n) ? `SPOILER_${n}` : n;
+}
+
 async function baixarAnexos(msg) {
   const arquivos = [];
   const links = [];
   let soma = 0;
   for (const a of msg.attachments.values()) {
+    if (anexoSensivel(a)) {
+      /* Sem palavra: a copia vai para todas as linguas, e o 🔞 se le em
+         qualquer uma. */
+      const onde = enderecoDaFala(msg);
+      links.push(onde ? `⚠️🔞 [${a.name || "arquivo"}](${onde})` : "⚠️🔞");
+      continue;
+    }
     /* GRANDE DEMAIS PARA COPIAR -- e aqui morava o defeito que o comentario
        acima ja' descrevia.
 
@@ -2480,7 +2516,7 @@ async function baixarAnexos(msg) {
       /* `contentType` viaja junto so' para o botao de ler imagem saber que isto
          e' uma imagem mesmo quando o nome nao tem extensao. O discord.js
          ignora a chave a mais no envio. */
-      arquivos.push({ attachment: Buffer.from(await r.arrayBuffer()), name: a.name || "arquivo",
+      arquivos.push({ attachment: Buffer.from(await r.arrayBuffer()), name: nomeDaCopia(a),
                       contentType: a.contentType || "" });
       soma += Number(a.size) || 0;
     } catch (e) {
@@ -3790,8 +3826,10 @@ function ehImagemAnexo(a) {
    o Discord entrega a mensagem -- com ela na chave, o cache nunca acertaria. */
 function imagemDaMensagem(msg) {
   const anexos = msg?.attachments?.values ? [...msg.attachments.values()] : (msg?.attachments || []);
+  /* Spoiler e imagem marcada como sensivel ficam de fora: a traducao sai
+     DESENHADA por cima da imagem, e mostraria aberto o que estava escondido. */
   for (const a of anexos) {
-    if (ehImagemAnexo(a) && a.url) return { url: a.url, id: String(a.id || a.url.split("?")[0]) };
+    if (ehImagemAnexo(a) && a.url && !anexoSensivel(a) && !anexoSpoiler(a)) return { url: a.url, id: String(a.id || a.url.split("?")[0]) };
   }
   const img = msg?.embeds?.[0]?.image?.url || msg?.embeds?.[0]?.data?.image?.url;
   return img ? { url: img, id: img.split("?")[0] } : null;
@@ -10972,7 +11010,7 @@ const IMAGENS_POR_LEITURA = 5;
    calendário rola, e são 2 ou 3). */
 function imagensDaMensagem(msg) {
   const anexos = msg?.attachments?.values ? [...msg.attachments.values()] : (msg?.attachments || []);
-  return anexos.filter((a) => ehImagemAnexo(a) && a.url).slice(0, IMAGENS_POR_LEITURA).map((a) => ({ url: a.url, id: String(a.id || a.url) }));
+  return anexos.filter((a) => ehImagemAnexo(a) && a.url && !anexoSensivel(a)).slice(0, IMAGENS_POR_LEITURA).map((a) => ({ url: a.url, id: String(a.id || a.url) }));
 }
 
 /* Pura. O modelo não existe (aposentado, ou a chave não alcança): o próximo
