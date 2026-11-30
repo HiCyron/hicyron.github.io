@@ -4518,10 +4518,17 @@ async function desenharTraducao(bytes, paragrafos, traducoes, sharp, fontfile = 
     /* Borda esfumada: fundo com textura (card, cartaz) nao fica com um
        retangulo de quina dura em volta da traducao. O miolo cobre 4px alem
        da caixa, e so' o que passa disso some aos poucos. */
-    const tapume = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w + 16}" height="${h + 16}">` +
+    /* A camada nunca pode ser maior que a imagem: o sharp recusa a montagem
+       INTEIRA ("Image to composite must have same dimensions or smaller").
+       Era o que acontecia com texto ocupando a imagem quase toda -- a borda
+       de 8px de cada lado passava da foto. O retangulo continua no mesmo
+       lugar; so' a folha em volta dele encolhe e cabe. */
+    const tw = Math.min(w + 16, W), th = Math.min(h + 16, H);
+    const tl = Math.max(0, Math.min(x0 - 8, W - tw)), tt = Math.max(0, Math.min(y0 - 8, H - th));
+    const tapume = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">` +
       `<filter id="e"><feGaussianBlur stdDeviation="2"/></filter>` +
-      `<rect x="4" y="4" width="${w + 8}" height="${h + 8}" rx="3" fill="${hex(fundo)}" filter="url(#e)"/></svg>`);
-    camadas.push({ input: tapume, left: x0 - 8, top: y0 - 8 });
+      `<rect x="${x0 - 4 - tl}" y="${y0 - 4 - tt}" width="${w + 8}" height="${h + 8}" rx="3" fill="${hex(fundo)}" filter="url(#e)"/></svg>`);
+    camadas.push({ input: tapume, left: tl, top: tt });
 
     camadas.push({ input: await textoEmSvg(novo, w, h, hex(letra), fontfile, { esquerda: paragrafos[k].esquerda }),
       left: x0, top: y0 });
@@ -4606,6 +4613,54 @@ function midiaDeLink(msg) {
   return "";
 }
 
+/* O CARTAO QUE O SITE FEZ PARA O DISCORD (Component Embeds, 05/10/2026).
+
+   Site que entrega esse cartao -- o da CYRON entrega -- aparece no original
+   como um painel com imagem e botoes. Na copia, a fala vai DENTRO do cartao
+   do espelho, e o Discord nao desdobra link dentro de embed: do outro lado
+   chegava so' o endereco azul.
+
+   E' o mesmo caso do video, e o mesmo conserto: o link desce SOZINHO, numa
+   mensagem sem embed, logo abaixo da copia -- e ai' o Discord desenha o
+   cartao em cada sala. So' para esse tipo de previa (o embed vem com
+   type "components"): ele so' existe quando o site fez o cartao de proposito,
+   entao nunca vira uma segunda previa feia de um link qualquer.
+
+   Devolve o endereco, ou "". Link dentro de <> e' "nao desdobre isto": fica. */
+function linkComCartaoDoDiscord(msg) {
+  const temCartao = (msg?.embeds || []).some((e) => (e?.data?.type ?? e?.type) === "components");
+  if (!temCartao) return "";
+  const solto = String(msg?.content || "").replace(/<https?:\/\/[^\s>]+>/g, " ").match(/https?:\/\/[^\s<>]+/);
+  return solto ? solto[0].replace(/[)\].,!?]+$/, "") : "";
+}
+
+/* Falas cujo link ja' desceu solto nas copias: a primeira passada (previa que
+   chegou rapido) e a segunda (previa que chegou depois) nao podem mandar o
+   mesmo link duas vezes. */
+const linksSoltos = new Set();
+function marcarLinkSolto(msgId) {
+  if (linksSoltos.has(msgId)) return false;
+  linksSoltos.add(msgId);
+  while (linksSoltos.size > 2000) linksSoltos.delete(linksSoltos.values().next().value);
+  return true;
+}
+
+async function soltarLinkNasOutrasSalas(msg, url) {
+  const familia = ondeMoraAFala.get(msg.id) || await procurarFamilia(msg.id);
+  if (!familia || familia.size < 2 || eACopia(familia, msg.id, msg.channelId)) return;
+  const { enderecos } = await enderecosDoEspelho(msg.guildId);
+  if (!enderecos?.size || !marcarLinkSolto(msg.id)) return;
+  const nome = (msg.member?.displayName || msg.author?.username || "alguem").slice(0, 80);
+  const foto = msg.author?.displayAvatarURL?.({ extension: "png", size: 128 });
+  for (const [sala, copiaId] of familia) {
+    if (copiaId === msg.id) continue;
+    const endereco = enderecos.get(sala);
+    if (!endereco) continue;
+    await clienteDoWebhook(endereco).send({ username: nome, avatarURL: foto, content: url, allowedMentions: { parse: [] } })
+      .catch((e) => console.error("espelho: nao consegui soltar o link em", sala, e?.message || e));
+  }
+}
+
 /* Pendura a imagem nos cartoes JA' enviados.
 
    Existe por causa do relogio: o Discord manda a mensagem primeiro e resolve a
@@ -4618,6 +4673,9 @@ function midiaDeLink(msg) {
    cartao que ainda nao tem uma. A figurinha mora no canto (thumbnail) e nao
    ocupa este lugar; cartao antigo com a figurinha como imagem fica como esta'. */
 async function ilustrarNasOutrasSalas(msg) {
+  /* Cartao feito para o Discord: o link desce solto, e o cartao vem dele. */
+  const doSite = linkComCartaoDoDiscord(msg);
+  if (doSite) return await soltarLinkNasOutrasSalas(msg, doSite);
   const midia = midiaDeLink(msg) || await gifDoLink(msg.content).catch(() => "");
   if (!midia) return;
   /* Video tem player proprio embaixo do cartao, e o player ja' traz esta
@@ -4773,7 +4831,11 @@ async function espelharMensagem(msg, lista, origem, texto, motor = MOTOR_AUTO, s
      mais abaixo, e o porque). Lido do texto ORIGINAL,
      nunca do traduzido -- tradutor mexe em URL, e uma letra trocada no id do
      video derruba o player. */
-  const video = videoQueODiscordToca(msg.content || "");
+  /* O cartao que um site fez para o Discord, se a previa ja' chegou, vai pelo
+     mesmo caminho do video: o link solto embaixo da copia. Se chegar depois,
+     quem manda e' a segunda passada -- e a marca impede de mandar duas vezes. */
+  const cartaoDoSite = videoQueODiscordToca(msg.content || "") ? "" : linkComCartaoDoDiscord(msg);
+  const video = videoQueODiscordToca(msg.content || "") || (cartaoDoSite && marcarLinkSolto(msg.id) ? cartaoDoSite : "");
   /* Os emojis de outro servidor, desenhados embaixo da fala. O lugar da
      imagem e' do GIF do link quando ha' um -- ai' os emojis ficam escritos. */
   const emojisEmbaixo = midiaLink && !video ? null
