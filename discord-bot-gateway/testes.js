@@ -201,6 +201,8 @@ Object.assign(globalThis, carregar(["EMOJIS_DA_CYRON", "emojiPequeno", "emojiDaC
 /* O que o Discord diz de cada anexo (spoiler, conteúdo sensível): o espelho,
    a imagem traduzida e a leitura do calendário perguntam. */
 Object.assign(globalThis, carregar(["ANEXO_SPOILER", "ANEXO_SENSIVEL", "bitsDoAnexo", "anexoSensivel", "anexoSpoiler", "nomeDaCopia"]));
+/* O cartão que um site fez para o Discord: o espelho pergunta em toda fala. */
+Object.assign(globalThis, carregar(["linkComCartaoDoDiscord", "linksSoltos", "marcarLinkSolto"]));
 /* O botão 🐻 dos avisos do Urso: todo aviso de evento pergunta se é do Urso
    (e, em teste, se é o painel). Fica no escopo de todos, como os emojis. */
 Object.assign(globalThis, carregar(["URSO", "ehEventoDoUrso", "heroisNoUrso", "botaoDoUrso"]));
@@ -5179,6 +5181,23 @@ function conferirCartao(onde, embed, componentes = []) {
     ok("vazio volta vazio, sem chamar o tradutor", [await C.traduzirComCache("   ", "en"), traduziu], ["   ", 3]);
     for (let i = 0; i < C.MAX_NA_MEMORIA + 50; i++) C.lembrarTraducao(`k${i}`, "x");
     verdade("a memória tem teto", C.traducoesNaMemoria.size <= C.MAX_NA_MEMORIA);
+  }
+
+  /* ---- o cartão que o site fez para o Discord desce solto nas cópias ---- */
+  {
+    const { linkComCartaoDoDiscord, marcarLinkSolto } = carregar(["linkComCartaoDoDiscord", "linksSoltos", "marcarLinkSolto"]);
+    const comCartao = (conteudo, tipo = "components") => ({ content: conteudo, embeds: [{ data: { type: tipo } }] });
+    ok("prévia do tipo cartão: devolve o link", linkComCartaoDoDiscord(comCartao("olha https://hicyron.github.io/ que legal")), "https://hicyron.github.io/");
+    ok("prévia comum (artigo) não desce solta", linkComCartaoDoDiscord(comCartao("https://g1.globo.com/x", "article")), "");
+    ok("sem prévia nenhuma, nada", linkComCartaoDoDiscord({ content: "https://hicyron.github.io/", embeds: [] }), "");
+    ok("link dentro de <> é \"não desdobre\": fica", linkComCartaoDoDiscord(comCartao("<https://hicyron.github.io/>")), "");
+    ok("pontuação colada no fim sai do link", linkComCartaoDoDiscord(comCartao("veja https://hicyron.github.io/.")), "https://hicyron.github.io/");
+    verdade("a mesma fala só solta o link uma vez", marcarLinkSolto("m1") === true && marcarLinkSolto("m1") === false);
+    const sem = semComentarios(fonte);
+    verdade("a segunda passada solta o link do cartão antes de procurar imagem",
+      /async function ilustrarNasOutrasSalas\(msg\) \{\s*const doSite = linkComCartaoDoDiscord\(msg\);\s*if \(doSite\) return await soltarLinkNasOutrasSalas\(msg, doSite\);/.test(sem));
+    verdade("a primeira passada usa o caminho do vídeo (e marca a fala)",
+      /const video = videoQueODiscordToca\(msg\.content \|\| ""\) \|\| \(cartaoDoSite && marcarLinkSolto\(msg\.id\) \? cartaoDoSite : ""\);/.test(sem));
   }
 
   /* ---- a forma da fala: "Bom dia", "bom dia!!" e "BOM DIA 😊" pagam uma vez ---- */
@@ -10252,6 +10271,11 @@ function conferirCartao(onde, embed, componentes = []) {
     const r2 = await d.desenharTraducao(arte, [{ texto: "Olá mundo", caixa: [20, 20, 180, 44] }], ["Hello world"], sharp, FONTE);
     verdade("texto em cima de desenho não ganha retângulo liso", r2.desenhados === 0 && r2.pulados === 1);
     verdade("ganha um número, e a imagem volta", Buffer.isBuffer(r2.imagem) && r2.legenda[0] === "Hello world");
+
+    /* Texto ocupando a imagem quase inteira: a borda esfumada (8px de cada
+       lado) passava da foto e o sharp recusava a montagem toda. */
+    const cheia = await d.desenharTraducao(base, [{ texto: "Olá mundo", caixa: [2, 2, 297, 117] }], ["Hello world"], sharp, FONTE);
+    verdade("texto do tamanho da imagem não estoura a montagem", Buffer.isBuffer(cheia.imagem) && cheia.desenhados === 1);
 
     /* Dois textos encavalados: o segundo não pode apagar o primeiro. */
     const r3 = await d.desenharTraducao(base, [
