@@ -196,4 +196,16 @@ export const NOVIDADES_DO_TOPGG = [
       "🇧🇷 Votar agora libera o Estúdio: personalize como as suas mensagens chegam nas outras salas.",
     ].join("\n"),
   },
+  {
+    id: "repaginada",
+    category: "new_feature",
+    title: "A brand-new look: one panel for everything ✨",
+    content: [
+      "Type /cyron and everything is in one panel, just for you and in your language: Language, Events, Fun, Profile and Help — with your profile card on top and what's waiting for you (daily card ready, events in the next 24 h). Admins also get ⚙️ Configure.",
+      "",
+      "✨ CYRON now talks with her own emojis, and the main ones are animated. When she joins a server, she says hi, checks her permissions and tells you exactly what's missing, with a Fix button.",
+      "",
+      "🇧🇷 Visual novo: um painel só no /cyron, emojis próprios animados e uma chegada que diz o que falta.",
+    ].join("\n"),
+  },
 ];

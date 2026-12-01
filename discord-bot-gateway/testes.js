@@ -19103,7 +19103,7 @@ process.on("exit", () => {
   passou++;
   verdade("a troca de emojis só tenta de novo quando a recusa fala de emoji", /!\/emoji\/i\.test\(String\(e\?\.message/.test(idx));
   verdade("/cyron abre o painel único", /if \(nome === "cyron"\) \{[\s\S]{0,400}?return abrirHub\(inter\);/.test(idx));
-  verdade("e aparece para todo mundo (sem trava de permissão no registro)", !/name: "cyron",\s*description: "[^"]*",\s*defaultMemberPermissions/.test(idx));
+  verdade("e aparece para todo mundo (trava zerada com null, que o Discord aplica)", /name: "cyron",\s*description: "[^"]*",\s*defaultMemberPermissions: null,/.test(idx));
   verdade("os cliques do painel chegam ao hub", /customId\.startsWith\("hub:"\)\) \{\s*return await cliqueDoHub\(inter\);/.test(idx));
 }
 
