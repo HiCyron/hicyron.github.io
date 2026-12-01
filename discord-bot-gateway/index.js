@@ -14504,8 +14504,11 @@ const acharEmojiProprio = (nome) => (nome && EMOJIS_DA_CYRON.get(nome)) || null;
     try {
       return await pedirAoDiscord(vestido);
     } catch (e) {
-      if (e?.status !== 400) throw e;
-      console.error("emojis: o Discord recusou com os emojis próprios, mando sem:", e?.message || e);
+      /* Só tenta de novo quando a recusa é por causa de um emoji. Um 400 por
+         outro motivo (responder mensagem apagada...) seria recusado igual, e
+         registrar como culpa dos emojis só enchia o canal de erros. */
+      if (e?.status !== 400 || !/emoji/i.test(String(e?.message || ""))) throw e;
+      console.error("emojis: o Discord recusou um emoji próprio, mando sem:", e?.message || e);
       return pedirAoDiscord(pedido);
     }
   };
@@ -16386,8 +16389,11 @@ function comoComando(inter, nome, valores = {}) {
   const sombra = Object.create(inter);
   const pega = (k) => (Object.prototype.hasOwnProperty.call(valores, k) ? valores[k] : null);
   sombra.commandName = nome;
-  sombra.options = { getString: pega, getChannel: pega, getRole: pega, getInteger: pega, getBoolean: pega, getUser: pega,
-    getMember: pega, getNumber: pega, getAttachment: pega, getSubcommand: () => null, getSubcommandGroup: () => null, getFocused: () => "", data: [] };
+  /* options.get devolve a opção inteira ({ name, value }), como o discord.js: o /duelo lê assim. */
+  const inteira = (k) => (Object.prototype.hasOwnProperty.call(valores, k) ? { name: k, value: valores[k] } : null);
+  sombra.options = { get: inteira, getString: pega, getChannel: pega, getRole: pega, getInteger: pega, getBoolean: pega, getUser: pega,
+    getMember: pega, getMentionable: pega, getNumber: pega, getAttachment: pega, getSubcommand: () => null, getSubcommandGroup: () => null,
+    getFocused: () => "", data: Object.entries(valores).map(([name, value]) => ({ name, value })) };
   sombra.isChatInputCommand = () => true;
   sombra.isCommand = () => true;
   sombra.isMessageContextMenuCommand = () => false;

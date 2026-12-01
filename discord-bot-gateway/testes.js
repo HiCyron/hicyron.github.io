@@ -19092,6 +19092,13 @@ process.on("exit", () => {
   const sombra = H.comoComando({ id: "1", user: { id: "u" } }, "evento", { "o-que": "Urso" });
   ok("comando emprestado: nome e opções do formulário", [sombra.commandName, sombra.options.getString("o-que"), String(sombra.options.getString("quando"))].join("|"), "evento|Urso|null");
   verdade("e se passa por comando de barra", sombra.isChatInputCommand() && !sombra.isMessageContextMenuCommand());
+  ok("options.get devolve a opção inteira, como o discord.js", JSON.stringify(sombra.options.get("o-que")), '{"name":"o-que","value":"Urso"}');
+  verdade("e opção que não veio é null", sombra.options.get("quando") === null);
+  for (const m of new Set([...idx.matchAll(/inter\.options\.(get[A-Za-z]*)\(/g)].map((x) => x[1]))) {
+    if (typeof sombra.options[m] !== "function") falhou.push(`o comando emprestado não tem options.${m} (algum comando usa)`);
+  }
+  passou++;
+  verdade("a troca de emojis só tenta de novo quando a recusa fala de emoji", /!\/emoji\/i\.test\(String\(e\?\.message/.test(idx));
   verdade("/cyron abre o painel único", /if \(nome === "cyron"\) \{[\s\S]{0,400}?return abrirHub\(inter\);/.test(idx));
   verdade("e aparece para todo mundo (sem trava de permissão no registro)", !/name: "cyron",\s*description: "[^"]*",\s*defaultMemberPermissions/.test(idx));
   verdade("os cliques do painel chegam ao hub", /customId\.startsWith\("hub:"\)\) \{\s*return await cliqueDoHub\(inter\);/.test(idx));
