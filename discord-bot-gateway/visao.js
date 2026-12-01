@@ -204,8 +204,20 @@ export function mensagemParaVisao(m) {
    sem categoria vem primeiro, como no aplicativo. Pura: recebe a lista de
    canais e quem e' o bot (para as permissoes). */
 const TIPOS_DE_TEXTO = { 0: "texto", 5: "avisos" }; // GuildText, GuildAnnouncement
+/* Canal que a CYRON nao enxerga: desde 16/11/2026 o Discord ainda conta que
+   ele existe, mas com o nome trocado por "___hidden___" e a flag
+   CHANNEL_OBFUSCATED (1 << 17). Nao tem nome nem mensagem para mostrar, entao
+   fica fora da lista -- senao o app vira uma parede de "___hidden___". */
+const CANAL_OFUSCADO = 1 << 17;
+export function canalOfuscado(c) {
+  if (!c) return false;
+  if (/^_+hidden_+$/i.test(c.name || "")) return true;
+  try { if (c.flags?.has?.(CANAL_OFUSCADO)) return true; } catch { /* flag desconhecida */ }
+  const bits = typeof c.flags === "number" ? c.flags : Number(c.flags?.bitfield ?? 0);
+  return (bits & CANAL_OFUSCADO) !== 0;
+}
 export function canaisParaVisao(canais, eu) {
-  const lista = canais?.values ? [...canais.values()] : (canais || []);
+  const lista = (canais?.values ? [...canais.values()] : (canais || [])).filter((c) => c && !canalOfuscado(c));
   const categorias = new Map(lista.filter((c) => c.type === 4).map((c) => [c.id, c]));
   const pode = (c, perm) => {
     try { return !!c.permissionsFor?.(eu)?.has?.(perm); } catch { return false; }

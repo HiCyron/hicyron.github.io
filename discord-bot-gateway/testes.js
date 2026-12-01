@@ -15566,6 +15566,17 @@ function conferirCartao(onde, embed, componentes = []) {
   ok("com a categoria junto", lista[2].categoria, "CONVERSA");
   verdade("canal onde a CYRON lê mas não fala vem marcado", lista[0].ler && !lista[0].escrever);
   verdade("canal que ela não vê vem marcado", !lista[1].ler && !lista[1].escrever);
+  const ofuscados = new Map([...canais,
+    ["c6", { id: "c6", type: 4, name: "___HIDDEN___", rawPosition: 3, flags: { has: (b) => b === 1 << 17 } }],
+    ["c7", { id: "c7", type: 0, name: "___hidden___", parentId: "c6", rawPosition: 0, flags: { has: (b) => b === 1 << 17 } }],
+    ["c8", { id: "c8", type: 0, name: "segredo", parentId: null, rawPosition: 5, flags: 1 << 17 }],
+    ["c9", { id: "c9", type: 0, name: "dentro-do-escondido", parentId: "c6", rawPosition: 1, permissionsFor: () => permissoes(["ViewChannel"]) }]]);
+  const semOfuscados = V.canaisParaVisao(ofuscados, {});
+  ok("canal que o Discord esconde da CYRON (___hidden___) não entra na lista",
+    semOfuscados.map((c) => c.nome).join(","), "regras,dentro-do-escondido,avisos,chat-en");
+  ok("e a categoria escondida não vira o nome de grupo", semOfuscados[1].categoria, "");
+  verdade("a flag sozinha (sem o nome) também esconde", V.canalOfuscado({ name: "x", flags: { bitfield: 1 << 17 } }));
+  verdade("canal comum não é ofuscado", !V.canalOfuscado({ name: "geral", flags: { has: () => false, bitfield: 0 } }));
   ok("os servidores vêm em ordem alfabética",
     V.servidoresParaVisao(new Map([["2", { id: "2", name: "Zeta", memberCount: 3 }], ["1", { id: "1", name: "Alfa", memberCount: 9 }]])).map((s) => s.nome).join(","), "Alfa,Zeta");
   ok("as DMs vêm da mais recente para a mais antiga, e só as DMs",
