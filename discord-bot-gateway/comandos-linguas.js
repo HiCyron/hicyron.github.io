@@ -45,7 +45,7 @@ const QUAL_PERSONAGEM = L("Qual personagem", "Which character", "Qué personaje"
 
 /* Pelo caminho: "comando", "comando opção" ou "comando subcomando opção". */
 export const DESCRICOES_DOS_COMANDOS = {
-  cyron: L("Abrir o painel de configuração da CYRON", "Open CYRON's settings panel",
+  cyron: L("Abrir o painel da CYRON", "Open the CYRON panel",
     "Abrir el panel de configuración de CYRON", "Ouvrir le panneau de configuration de CYRON",
     "CYRONs Einstellungsfenster öffnen", "Apri il pannello di configurazione di CYRON",
     "Het instellingenpaneel van CYRON openen", "Открыть панель настроек CYRON", "Відкрити панель налаштувань CYRON",

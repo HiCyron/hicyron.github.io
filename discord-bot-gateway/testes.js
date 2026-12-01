@@ -19053,6 +19053,48 @@ process.on("exit", () => {
   verdade("desenho novo troca os emojis antigos uma vez só, pela versão guardada", /emojis_proprios_versao/.test(idx) && /emojis\.delete\(velho\.id\)/.test(idx) && /!guardados\.falhou/.test(idx));
 }
 
+/* ====== O PAINEL ÚNICO /cyron (01/12/2026) ====== */
+{
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  const H = carregar(["COMPONENTES_V2", "AREAS_DO_HUB", "ATALHOS_DO_HUB", "botaoDoHub", "telaInicialDoHub", "telaDaAreaDoHub", "comoComando"]);
+  const t = (x) => x;
+  const contar = (c) => (Array.isArray(c) ? c.reduce((n, x) => n + contar(x), 0) : c && typeof c === "object"
+    ? 1 + contar(c.components || []) + (c.accessory ? contar(c.accessory) : 0) : 0);
+  const botoes = (c, out = []) => { if (Array.isArray(c)) c.forEach((x) => botoes(x, out)); else if (c && typeof c === "object") {
+    if (c.type === 2) out.push(c); botoes(c.components || [], out); if (c.accessory) botoes(c.accessory, out); } return out; };
+  const base = { falta: [], semConfig: false, rosto: "https://cdn/x.gif", convite: "https://convite", suporte: "https://discord.gg/s" };
+  const adm = H.telaInicialDoHub(t, { ...base, adm: true });
+  const jog = H.telaInicialDoHub(t, { ...base, adm: false });
+  ok("o painel usa os componentes novos do Discord", adm.flags, 1 << 15);
+  ok("tudo dentro de um cartão só", adm.components.length + ":" + adm.components[0].type, "1:17");
+  verdade("administração vê Configurar e o semáforo verde", botoes(adm).some((b) => b.custom_id === "hub:a:config" && b.style === 3));
+  verdade("jogador não vê Configurar nem o semáforo", !botoes(jog).some((b) => b.custom_id === "hub:a:config"));
+  const travada = H.telaInicialDoHub(t, { ...base, adm: true, falta: ["Gerenciar canais"] });
+  verdade("servidor travado: o semáforo fica vermelho", botoes(travada).some((b) => b.custom_id === "hub:a:config" && b.style === 4));
+  ok("a imagem das áreas vai anexada (6 para a administração, 5 para o jogador)",
+    [adm, jog].map((x) => x.components[0].components.find((c) => c.type === 12).items[0].media.url).join(" "), "attachment://painel-adm.jpg attachment://painel.jpg");
+  const config = H.AREAS_DO_HUB.find((a) => a.id === "config");
+  const telaTravada = H.telaDaAreaDoHub(t, config, { ...base, adm: true, falta: ["Gerenciar canais"] });
+  ok("Configurar travado: a primeira linha conserta, com o convite certo", telaTravada.components[0].components[1].accessory.url, "https://convite");
+  const diversaoJog = H.telaDaAreaDoHub(t, H.AREAS_DO_HUB.find((a) => a.id === "diversao"), { ...base, adm: false });
+  verdade("jogador não vê o que é só da administração (sorteio)", !botoes(diversaoJog).some((b) => b.custom_id === "hub:f:sorteio"));
+  for (const tela of [adm, jog, travada, telaTravada, ...H.AREAS_DO_HUB.map((a) => H.telaDaAreaDoHub(t, a, { ...base, adm: true }))]) {
+    if (contar(tela.components) > 40) falhou.push("uma tela do painel passou de 40 componentes");
+    for (const b of botoes(tela)) if ((b.custom_id || "").length > 100 || (b.label || "").length > 80) falhou.push(`botão grande demais: ${b.custom_id}`);
+    for (const linha of tela.components[0].components.filter((c) => c.type === 1)) if (linha.components.length > 5) falhou.push("linha com mais de 5 botões");
+  }
+  passou++;
+  const comandos = new Set([...idx.matchAll(/COMANDOS_DE_TODOS = new Set\(\[([^\]]+)\]/g)].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1])));
+  const acoes = H.AREAS_DO_HUB.flatMap((a) => a.itens.map((i) => i[4])).concat(H.ATALHOS_DO_HUB.map((a) => a[2])).filter((x) => x.startsWith("c:") || x.startsWith("f:"));
+  verdade("cada botão chama um comando que existe", acoes.every((x) => comandos.has(x.slice(2))));
+  const sombra = H.comoComando({ id: "1", user: { id: "u" } }, "evento", { "o-que": "Urso" });
+  ok("comando emprestado: nome e opções do formulário", [sombra.commandName, sombra.options.getString("o-que"), String(sombra.options.getString("quando"))].join("|"), "evento|Urso|null");
+  verdade("e se passa por comando de barra", sombra.isChatInputCommand() && !sombra.isMessageContextMenuCommand());
+  verdade("/cyron abre o painel único", /if \(nome === "cyron"\) \{[\s\S]{0,400}?return abrirHub\(inter\);/.test(idx));
+  verdade("e aparece para todo mundo (sem trava de permissão no registro)", !/name: "cyron",\s*description: "[^"]*",\s*defaultMemberPermissions/.test(idx));
+  verdade("os cliques do painel chegam ao hub", /customId\.startsWith\("hub:"\)\) \{\s*return await cliqueDoHub\(inter\);/.test(idx));
+}
+
 resumiu = true;
 if (falhou.length) {
   console.log(`\n  ${falhou.length} teste(s) falharam de ${passou + falhou.length}:\n`);
