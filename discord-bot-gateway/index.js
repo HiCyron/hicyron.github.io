@@ -33,6 +33,7 @@ import { ligarAlianca, COMANDOS_DA_ALIANCA, comandoDaAlianca, boasVindasDaAlianc
 import { ligarSuporte, exigirSuporte, montarSuporte, guildDoSuporte, cliqueSuporte, PREFIXO_LER,
   nomeNoIdioma, ordemNoSuporte, garantirConvite, LINK_DO_CONTATO, publicarNota } from "./suporte.js";
 import { ligarVisao } from "./visao.js";
+import { vestirCarga, cargaDoPedido } from "./emojis-cyron.js";
 import { acharHeroi, sugestoesDeHeroi, fichaDoHeroi, svgDoRetrato, TEXTOS_DA_FICHA, normalizar as normalizarHeroi,
   TEXTOS_DO_URSO, heroisDoUrso, dicasDoUrso, fichaDoUrso, svgDoUrso, HEROIS, melhorUso, dicasDoHeroi, textoParaOJogo,
   LIVRO, TEXTOS_DO_LIVRO, diaDoLivro, paginaDoDia, paginaDoClique, botoesDoLivro } from "./herois.js";
@@ -14238,6 +14239,8 @@ const EMOJIS_DA_CYRON = new Map(); // id da figurinha -> { id, name } do emoji d
 const ROSTOS_DA_CYRON = ["pensando", "amei", "coracao", "mundo", "nerd", "estilo", "piscadinha", "brilho", "zzz",
   "aceno", "eita", "chorando"];
 const PASTA_DOS_ROSTOS = fileURLToPath(new URL("./img/figurinhas/rostos/", import.meta.url));
+/* Os emojis próprios da repaginada (emojis-cyron.js): um arquivo por emoji, GIF quando anima. */
+const PASTA_DOS_EMOJIS = fileURLToPath(new URL("./img/emojis/", import.meta.url));
 
 /* ---------------- 🎨 as figurinhas e emojis da CYRON no PROPRIO servidor ----------------
 
@@ -14319,12 +14322,14 @@ async function instalarExpressoesDaCyron(guild) {
 }
 
 function emojiPequeno(nome) {
-  return EMOJIS_DA_CYRON.get(`rosto_${nome}`) || EMOJIS_DA_CYRON.get(nome);
+  /* Os rostos que ganharam desenho novo (sem o círculo, animados) saem como cy_<nome>. */
+  const novo = ["aceno", "pensando", "eita", "zzz", "piscadinha", "amei", "brilho", "coracao"].includes(nome);
+  return (novo && EMOJIS_DA_CYRON.get(`cy_${nome}`)) || EMOJIS_DA_CYRON.get(`rosto_${nome}`) || EMOJIS_DA_CYRON.get(nome);
 }
 
 function emojiDaCyron(nome, reserva = "") {
   const e = emojiPequeno(nome);
-  return e ? `<:${e.name}:${e.id}>` : reserva;
+  return e ? `<${e.animated ? "a" : ""}:${e.name}:${e.id}>` : reserva;
 }
 
 /* Os emojis da ficha de herói (/heroi): medalhões, chamas, losangos, galhos.
@@ -14421,7 +14426,7 @@ function fotoDaCyron(nome) {
    mensagem inteira junto. Sem o emoji carregado, a reserva de sempre. */
 function carinha(nome, reserva) {
   const e = emojiPequeno(nome);
-  return e ? { id: e.id, name: e.name } : { name: reserva };
+  return e ? { id: e.id, name: e.name, animated: !!e.animated } : { name: reserva };
 }
 
 async function garantirEmojisDaCyron() {
@@ -14438,6 +14443,19 @@ async function garantirEmojisDaCyron() {
       EMOJIS_DA_CYRON.set(nome, { id: e.id, name: e.name, animated: !!e.animated });
       novos++;
     }
+    /* Os emojis próprios da repaginada: um por emoji comum que a CYRON usa,
+       muitos animados. Um que o Discord recuse não segura os outros. */
+    for (const arquivo of readdirSync(PASTA_DOS_EMOJIS).filter((f) => /\.(gif|png)$/.test(f))) {
+      const nome = arquivo.replace(/\.(gif|png)$/, "");
+      if (EMOJIS_DA_CYRON.has(nome)) continue;
+      try {
+        const e = await client.application.emojis.create({ attachment: PASTA_DOS_EMOJIS + arquivo, name: nome });
+        EMOJIS_DA_CYRON.set(nome, { id: e.id, name: e.name, animated: !!e.animated });
+        novos++;
+      } catch (e) {
+        console.error(`emojis: o Discord recusou ${nome}:`, e?.message || e);
+      }
+    }
     novos += await trocarEmojisDoKingshot(publicados, [...emojisDoKingshot(), ...emojisDoKingshot(PASTA_DOS_EVENTOS),
       ...emojisDoKingshot(PASTA_DOS_TITULOS, readFileSync, readdirSync, "tt")]);
     SUBIDA_DOS_EMOJIS.pronta = true;
@@ -14445,6 +14463,35 @@ async function garantirEmojisDaCyron() {
   } catch (e) {
     console.error("emojis: não consegui publicar os emojis da CYRON:", e?.message || e);
   }
+}
+
+/* Toda mensagem da CYRON sai com os emojis próprios (emojis-cyron.js): o
+   pedido ao Discord vai vestido. Se o Discord recusar o pedido vestido, ele vai
+   de novo como era -- a mensagem nunca deixa de sair por causa de um emoji. */
+const acharEmojiProprio = (nome) => (nome && EMOJIS_DA_CYRON.get(nome)) || null;
+{
+  const pedirAoDiscord = client.rest.request.bind(client.rest);
+  client.rest.request = async (pedido) => {
+    let vestido = null;
+    try {
+      if (EMOJIS_DA_CYRON.size && pedido?.body && Object.prototype.toString.call(pedido.body) === "[object Object]") {
+        const corpo = JSON.parse(JSON.stringify(pedido.body));
+        const carga = cargaDoPedido(pedido.fullRoute, corpo, client.application?.id || client.user?.id);
+        if (carga) { vestirCarga(carga, acharEmojiProprio); vestido = { ...pedido, body: corpo }; }
+      }
+    } catch (e) {
+      console.error("emojis: não consegui vestir o pedido:", e?.message || e);
+      vestido = null;
+    }
+    if (!vestido) return pedirAoDiscord(pedido);
+    try {
+      return await pedirAoDiscord(vestido);
+    } catch (e) {
+      if (e?.status !== 400) throw e;
+      console.error("emojis: o Discord recusou com os emojis próprios, mando sem:", e?.message || e);
+      return pedirAoDiscord(pedido);
+    }
+  };
 }
 
 /* ---------------- 🃏 /heroi: a ficha de um herói do Kingshot ----------------
@@ -24202,6 +24249,26 @@ async function diagnosticoDoServidor(guildId) {
     if (String(l.motor || "").startsWith("dono")) carAzure += ca;
   }
   const achados = [];
+  /* O semáforo do app: travada (erro), parada (aviso) ou funcionando. */
+  const guild = client.guilds.cache.get(String(guildId));
+  const eu = guild?.members?.me;
+  const falta = eu ? permissoesQueFaltam(eu.permissions) : [];
+  if (falta.length) achados.push({ id: "permissoes", nivel: "erro", titulo: "A CYRON está travada aqui",
+    texto: `Falta permissão: ${falta.join(", ")}. Peça a um administrador do servidor para liberar, ou para adicionar a CYRON de novo pelo link do site.` });
+  if (!servidor.canal_config) achados.push({ id: "sem_config", nivel: "erro", titulo: "Sem a sala ⚙️-cyron",
+    texto: "A CYRON não conseguiu criar a sala de configuração, então a pergunta do modo nunca apareceu. Ela monta sozinha assim que as permissões forem liberadas." });
+  if (guild && eu) {
+    const canais = [...guild.channels.cache.values()].filter((c) => c.type !== ChannelType.GuildCategory);
+    const escondidos = canais.filter((c) => escondidoDeMim(c, eu)).length;
+    if (escondidos) achados.push({ id: "escondidos", nivel: "info", titulo: `🔒 ${escondidos} de ${canais.length} canais escondidos da CYRON`,
+      texto: "A administração tirou a CYRON desses canais: ela não lê nem traduz lá. Está certo se forem salas da equipe." });
+  }
+  const ultimoDia = (await sb(`cyron_uso_diario?servidor_id=eq.${encodeURIComponent(servidor.id)}&select=dia&order=dia.desc&limit=1`).catch(() => []))?.[0]?.dia;
+  const diasParada = ultimoDia ? Math.floor((Date.now() - Date.parse(ultimoDia)) / 864e5) : null;
+  if (diasParada == null) achados.push({ id: "sem_uso", nivel: "aviso", titulo: "Ainda sem nenhuma tradução",
+    texto: "Ninguém traduziu nada neste servidor até agora." });
+  else if (diasParada >= 3) achados.push({ id: "parada", nivel: "aviso", titulo: `Parada há ${diasParada} dias`,
+    texto: `A última tradução foi em ${new Date(Date.parse(ultimoDia)).toLocaleDateString("pt-BR", { timeZone: "UTC" })}.` });
   if (semWebhook > 0) achados.push({ id: "webhooks", nivel: "aviso",
     titulo: `${semWebhook} sala${semWebhook > 1 ? "s" : ""} de idioma sem webhook`,
     texto: "Sem webhook, a tradução pode não aparecer nessas salas. Posso refazer agora.",
@@ -26681,6 +26748,106 @@ client.on("guildDelete", async (guild) => {
   }
 });
 
+/* ---------------- 👋 a chegada: a CYRON se apresenta ao entrar ----------------
+
+   Os outros bots dizem oi no canal de avisos do servidor. A CYRON só falava
+   dentro da ⚙️-cyron -- e quando entrava sem permissão para criar essa sala,
+   ficava calada, e ninguém sabia por quê. Agora ela se apresenta no canal de
+   avisos (ou no primeiro em que puder escrever), confere as permissões na hora
+   e diz exatamente o que falta, com um botão que abre o convite já certo. */
+
+/* As permissões que faltam para montar as salas, pelo nome em português. Pura. */
+function permissoesQueFaltam(permissoes) {
+  const PRECISA = [
+    ["ViewChannel", "Ver canais"], ["SendMessages", "Enviar mensagens"], ["ManageChannels", "Gerenciar canais"],
+    ["ManageRoles", "Gerenciar cargos"], ["ManageWebhooks", "Gerenciar webhooks"], ["EmbedLinks", "Inserir links"],
+    ["AttachFiles", "Anexar arquivos"], ["ReadMessageHistory", "Ver histórico de mensagens"], ["AddReactions", "Adicionar reações"],
+  ];
+  if (!permissoes?.has) return PRECISA.map(([, nome]) => nome);
+  if (permissoes.has(PermissionFlagsBits.Administrator)) return [];
+  return PRECISA.filter(([p]) => !permissoes.has(PermissionFlagsBits[p])).map(([, nome]) => nome);
+}
+
+function podeEscreverEm(canal, eu) {
+  if (!canal || canal.type !== ChannelType.GuildText) return false;
+  const p = canal.permissionsFor?.(eu);
+  return !!p && p.has(PermissionFlagsBits.ViewChannel) && p.has(PermissionFlagsBits.SendMessages) &&
+    p.has(PermissionFlagsBits.EmbedLinks) && p.has(PermissionFlagsBits.AttachFiles);
+}
+
+function canalDaChegada(guild) {
+  const eu = guild.members?.me;
+  if (!eu) return null;
+  if (podeEscreverEm(guild.systemChannel, eu)) return guild.systemChannel;
+  return [...guild.channels.cache.values()].filter((c) => podeEscreverEm(c, eu))
+    .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))[0] || null;
+}
+
+const IMAGEM_DA_CHEGADA = fileURLToPath(new URL("./img/chegada.jpg", import.meta.url));
+
+/* O cartão de chegada: as quatro áreas, e no fim o que falta ou onde configurar. Pura. */
+function cartaoDaChegada(guildId, falta, config, convite, site, suporte) {
+  const linhas = [
+    "🌐 **Tradução em +100 idiomas** · salas por língua, bandeira e o Translate",
+    "📅 **Eventos e alianças** · /evento no fuso de cada país, com lembrete",
+    "🎮 **Diversão e conquistas** · duelos, cartas, níveis e /perfil",
+    "🛡️ **Segurança e suporte** · anti-golpe e ajuda em 22 línguas",
+  ];
+  const fim = falta.length
+    ? `⚠️ **Me falta permissão para montar as salas:** ${falta.join(" · ")}.\nToque em **Consertar permissões**. Enquanto isso, a bandeira e o Translate já funcionam.`
+    : config ? `✅ **Tudo certo.** A configuração está em <#${config}>, que só a administração vê.`
+    : "✅ **Tudo certo.** Use **/cyron** para configurar.";
+  const botoes = [];
+  if (falta.length) botoes.push({ type: 2, style: 5, label: "Consertar permissões", emoji: { name: "🔧" },
+    url: `${convite}&guild_id=${guildId}&disable_guild_select=true` });
+  botoes.push({ type: 2, style: 5, label: "Conhecer funções", emoji: { name: "📖" }, url: `${site}recursos.html` });
+  if (suporte) botoes.push({ type: 2, style: 5, label: "Suporte", emoji: { name: "🎧" }, url: suporte });
+  return {
+    embeds: [{ color: 0x9b6bff, title: "Obrigada por me chamar! Eu sou a CYRON.", description: `${linhas.join("\n")}\n\n${fim}`,
+      image: { url: "attachment://chegada.jpg" }, footer: { text: "CYRON · conectando pessoas, unindo mundos" } }],
+    components: [{ type: 1, components: botoes }],
+  };
+}
+
+async function chegadaDaCyron(guild, servidor) {
+  const falta = permissoesQueFaltam(guild.members?.me?.permissions);
+  const carga = cartaoDaChegada(guild.id, falta, servidor?.canal_config || null, linkDeConvite(), SITE_DO_CYRON, SUPORTE.link);
+  const pronta = await cartaoNaLingua(carga, idiomaDoAplicativo(guild.preferredLocale),
+    await motorDoGuild(guild.id).catch(() => MOTOR_AUTO));
+  const envio = { ...pronta, files: [{ attachment: IMAGEM_DA_CHEGADA, name: "chegada.jpg" }] };
+  const canal = canalDaChegada(guild);
+  if (canal) {
+    await canal.send(envio);
+    rastrear("chegada", "oi", { guild: guild.id, detalhe: `#${canal.name} · faltam ${falta.length}` });
+    return "canal";
+  }
+  /* Nenhum canal onde ela possa escrever: avisa só o dono do servidor, uma vez. */
+  const dono = await guild.fetchOwner().catch(() => null);
+  if (dono) {
+    await dono.send(envio).catch(() => {});
+    rastrear("chegada", "oi-privado", { guild: guild.id, detalhe: `faltam ${falta.length}` });
+    return "privado";
+  }
+  return null;
+}
+
+/* Quando liberam as permissões depois (o botão "Consertar permissões"), o cargo
+   dela muda: aí ela monta a ⚙️-cyron e faz a pergunta do modo, sem ninguém pedir. */
+client.on("roleUpdate", async (antes, depois) => {
+  try {
+    const guild = depois.guild, eu = guild?.members?.me;
+    if (!eu || !eu.roles.cache.has(depois.id) || antes.permissions.bitfield === depois.permissions.bitfield) return;
+    if (permissoesQueFaltam(eu.permissions).length) return;
+    const servidor = await servidorDoGuild(guild.id).catch(() => null);
+    if (!servidor?.id || servidor.saiu_em || servidor.canal_config) return;
+    await cartaoDeConfig(guild, servidor);
+    if (modoDe(servidor) === "escolher") await perguntarModo(guild, servidor);
+    console.log(`chegada: ${guild.name} liberou as permissões; montei a sala de configuração`);
+  } catch (e) {
+    console.error("chegada: não consegui montar depois das permissões:", e?.message || e);
+  }
+});
+
 client.on("guildCreate", async (guild) => {
   try {
     /* O servidor do painel nao e' cliente. Sem esta linha, ele ganharia porta
@@ -26701,6 +26868,7 @@ client.on("guildCreate", async (guild) => {
     await cartaoDeConfig(guild, servidor).catch((e) =>
       console.error("config: nao consegui pôr o cartão:", e?.message || e));
     if (modoDe(servidor) === "escolher") await perguntarModo(guild, servidor);
+    await chegadaDaCyron(guild, servidor).catch((e) => console.error("chegada: não consegui dizer oi:", e?.message || e));
   } catch (e) {
     console.error("instalar: falhei em", guild.name, e?.message || e);
   }

@@ -18991,6 +18991,67 @@ process.on("exit", () => {
   for (const f of falhou) console.log(`   ✗ ${f}\n`);
 });
 
+/* ====== EMOJIS PRÓPRIOS, CHEGADA E SEMÁFORO (01/12/2026) ====== */
+{
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  const E = await import("./emojis-cyron.js");
+  const achar = (n) => (n ? { id: "9", name: n, animated: n === "cy_sino" } : null);
+  ok("emoji comum vira o próprio", E.trocarEmojis("✅ feito", achar), "<:cy_certo:9> feito");
+  ok("com o seletor de variação também", E.trocarEmojis("⚙️ ajustes", achar), "<:cy_ajustes:9> ajustes");
+  ok("o animado sai marcado com a", E.trocarEmojis("🔔", achar), "<a:cy_sino:9>");
+  ok("dentro de código não troca", E.trocarEmojis("use `🔔` assim", achar), "use `🔔` assim");
+  ok("bandeira de país fica (é a língua)", E.trocarEmojis("🇧🇷 🇺🇸", achar), "🇧🇷 🇺🇸");
+  ok("pedaço de sequência fica inteiro", E.trocarEmojis("🏳️‍🌈 ❤️‍🔥 👋🏽", achar), "🏳️‍🌈 ❤️‍🔥 👋🏽");
+  ok("emoji que ainda não subiu fica o comum", E.trocarEmojis("✅", () => null), "✅");
+  ok("se passar do limite do Discord, vai sem trocar", E.trocarEmojis("✅".repeat(10), achar, 30), "✅".repeat(10));
+  const botao = { type: 2, label: "🌐 Traduzir" };
+  const menu = { type: 3, options: [{ label: "x", value: "x", emoji: { name: "📅" } }] };
+  const texto = { type: 10, content: "🎉 festa" };
+  E.vestirCarga({ components: [{ type: 1, components: [botao] }, { type: 1, components: [menu] }, { type: 17, components: [texto] }] }, achar);
+  ok("o emoji do rótulo vai para o lugar do emoji do botão", [botao.label, botao.emoji.name].join("|"), "Traduzir|cy_globo");
+  ok("menu troca o emoji da opção", menu.options[0].emoji.name, "cy_agenda");
+  ok("o texto dos componentes novos troca", texto.content, "<:cy_festa:9> festa");
+  const carta = { embeds: [{ title: "✅ título", description: "✅", fields: [{ name: "✅", value: "✅" }], footer: { text: "✅" } }] };
+  E.vestirCarga(carta, achar);
+  const c0 = carta.embeds[0];
+  ok("no cartão troca descrição e valor; título, nome do campo e rodapé ficam",
+    [c0.title, c0.description, c0.fields[0].name, c0.fields[0].value, c0.footer.text].join("|"), "✅ título|<:cy_certo:9>|✅|<:cy_certo:9>|✅");
+  verdade("cópia da sala espelhada (webhook de outro dono) fica de fora", E.cargaDoPedido("/webhooks/5/tok", { content: "x" }, "1") === null);
+  verdade("seguimento da resposta de um comando entra", !!E.cargaDoPedido("/webhooks/1/tok", { content: "x" }, "1"));
+  verdade("mensagem num canal entra", !!E.cargaDoPedido("/channels/1/messages", { content: "x" }, "1"));
+  verdade("resposta de comando entra", !!E.cargaDoPedido("/interactions/1/tok/callback", { type: 4, data: { content: "x" } }, "1"));
+  verdade("formulário e autocompletar ficam de fora", E.cargaDoPedido("/interactions/1/tok/callback", { type: 9, data: { title: "x" } }, "1") === null &&
+    E.cargaDoPedido("/interactions/1/tok/callback", { type: 8, data: {} }, "1") === null);
+  verdade("criar comando ou canal fica de fora", E.cargaDoPedido("/applications/1/commands", { name: "x" }, "1") === null);
+  verdade("cada emoji próprio tem o seu arquivo", Object.values(E.EMOJI_PROPRIO).every((n) =>
+    existsSync(new URL(`./img/emojis/${n}.gif`, import.meta.url)) || existsSync(new URL(`./img/emojis/${n}.png`, import.meta.url))));
+  verdade("e nenhum arquivo passa de 256 KB (o limite do Discord)", readdirSync(new URL("./img/emojis/", import.meta.url))
+    .every((f) => statSync(new URL(`./img/emojis/${f}`, import.meta.url)).size <= 256 * 1024));
+  verdade("nome de emoji que o Discord aceita (2 a 32, letras, números e _)", Object.values(E.EMOJI_PROPRIO).every((n) => /^[a-z0-9_]{2,32}$/.test(n)));
+
+  const antes = globalThis.PermissionFlagsBits;
+  try {
+    globalThis.PermissionFlagsBits = PermissionFlagsBits;
+    const { permissoesQueFaltam } = carregar(["permissoesQueFaltam"]);
+    const com = (lista) => ({ has: (p) => lista.includes(p) });
+    ok("sem nada, faltam todas as permissões das salas", permissoesQueFaltam(com([])).length, 9);
+    ok("administrador não precisa de mais nada", permissoesQueFaltam(com([PermissionFlagsBits.Administrator])).length, 0);
+    ok("diz pelo nome o que falta", permissoesQueFaltam(com(["ViewChannel", "SendMessages", "ManageRoles", "EmbedLinks", "AttachFiles", "ReadMessageHistory", "AddReactions"]
+      .map((n) => PermissionFlagsBits[n]))).join(", "), "Gerenciar canais, Gerenciar webhooks");
+    const { cartaoDaChegada } = carregar(["cartaoDaChegada"]);
+    const travada = cartaoDaChegada("77", ["Gerenciar canais"], null, "https://convite?x=1", "https://site/", "https://discord.gg/s");
+    verdade("chegada travada: diz o que falta", /Gerenciar canais/.test(travada.embeds[0].description));
+    ok("e o primeiro botão conserta, já no servidor certo", travada.components[0].components[0].url, "https://convite?x=1&guild_id=77&disable_guild_select=true");
+    const pronta = cartaoDaChegada("77", [], "123", "https://convite?x=1", "https://site/", "https://discord.gg/s");
+    verdade("chegada pronta: aponta a sala de configuração", /<#123>/.test(pronta.embeds[0].description));
+    ok("e não oferece conserto", pronta.components[0].components.map((b) => b.label).join(","), "Conhecer funções,Suporte");
+    ok("a imagem da chegada vai anexada", pronta.embeds[0].image.url, "attachment://chegada.jpg");
+  } finally { globalThis.PermissionFlagsBits = antes; }
+  verdade("a chegada acontece quando ela entra num servidor", /await chegadaDaCyron\(guild, servidor\)/.test(idx));
+  verdade("o diagnóstico do app ganhou o semáforo", /id: "permissoes", nivel: "erro"/.test(idx) && /id: "escondidos"/.test(idx) && /id: "parada"/.test(idx));
+  verdade("toda mensagem passa pela troca de emojis", /client\.rest\.request = async \(pedido\)/.test(idx));
+}
+
 resumiu = true;
 if (falhou.length) {
   console.log(`\n  ${falhou.length} teste(s) falharam de ${passou + falhou.length}:\n`);
