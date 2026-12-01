@@ -16251,6 +16251,208 @@ async function carregarSuporte(guildId) {
 }
 
 /* O painel da CYRON (o mesmo do /cyron), para quem ja' passou na checagem. */
+/* ---------------- 🧭 o painel único: /cyron ----------------
+
+   Um painel só, para todo mundo, só para quem chamou. Seis áreas, cada uma
+   trocando o mesmo cartão; cada botão chama o código que já existe (comoComando
+   empresta o /duelo, o /perfil...). O que precisa de dados abre um formulário.
+   ⚙️ Configurar é o painel de sempre (abrirPainelDaCyron) e só aparece para
+   quem administra. Componentes novos do Discord (IS_COMPONENTS_V2). */
+const COMPONENTES_V2 = 1 << 15;
+const IMAGEM_DAS_AREAS = { adm: fileURLToPath(new URL("./img/painel-adm.jpg", import.meta.url)), todos: fileURLToPath(new URL("./img/painel.jpg", import.meta.url)) };
+const AREAS_DO_HUB = [
+  { id: "idioma", emoji: "🌐", curto: "Idioma", titulo: "Idioma e tradução", desc: "Sua língua e os jeitos de traduzir", rosto: "cy_rosto_mundo", itens: [
+    ["🌍", "Trocar meu idioma", "vale em todo servidor com a CYRON", "Trocar", "lingua"],
+    ["🏳️", "Como traduzir", "bandeira, Translate e o privado", "Ver", "c:help"]] },
+  { id: "eventos", emoji: "📅", curto: "Eventos", titulo: "Eventos", desc: "Agenda no fuso de cada um", rosto: "cy_brilho", itens: [
+    ["➕", "Criar evento", "abre um formulário", "Criar", "f:evento", 1],
+    ["🕒", "Que horas são lá", "a hora em cada país", "Ver", "c:hora"],
+    ["🐻", "Ficha do Urso", "os melhores heróis para o evento", "Ver", "c:urso"],
+    ["📖", "Heróis", "o livro dos heróis", "Ver", "c:heroi"]] },
+  { id: "diversao", emoji: "🎮", curto: "Diversão", titulo: "Diversão", desc: "Duelos, cartas e figurinhas", rosto: "cy_piscadinha", itens: [
+    ["⚔️", "Duelo", "heróis da história em turnos", "Jogar", "c:duelo"],
+    ["🃏", "Minhas cartas", "a sua coleção", "Ver", "c:colecao"],
+    ["🎁", "Carta do dia", "uma por dia; a sétima seguida é lendária", "Pegar", "c:diario"],
+    ["💬", "Figurinha", "48 figurinhas da CYRON", "Mandar", "c:figurinha"],
+    ["🎉", "Sorteio", "prêmio, prazo e ganhadores", "Criar", "f:sorteio", 1]] },
+  { id: "perfil", emoji: "👑", curto: "Perfil", titulo: "Perfil e ranking", desc: "Nível, Estúdio e o pódio", rosto: "cy_rosto_estilo", itens: [
+    ["🪪", "Meu perfil", "nível, XP e o Estúdio", "Abrir", "c:perfil"],
+    ["🏆", "Ranking", "da semana e de sempre", "Ver", "c:top"],
+    ["📈", "Níveis", "cargos por nível e XP em dobro", "Ajustar", "c:niveis", 1]] },
+  { id: "config", emoji: "⚙️", curto: "Configurar", titulo: "Configurar", desc: "Tradução, funções, boas-vindas, cargos e plano", rosto: "cy_pensando", adm: 1, itens: [
+    ["🧩", "Painel do servidor", "tradução, funções, uso, agenda e plano", "Abrir", "painel"],
+    ["👋", "Boas-vindas", "cartão com foto para quem chega", "Abrir", "c:boas-vindas"],
+    ["🎭", "Cargos", "painel de cargos por botão", "Abrir", "c:cargos"],
+    ["🛡️", "Moderação", "anti-golpe e registro", "Abrir", "c:moderacao"]] },
+  { id: "ajuda", emoji: "🛡️", curto: "Ajuda", titulo: "Ajuda", desc: "Dúvidas e suporte", rosto: "cy_rosto_nerd", itens: [
+    ["❓", "Dúvidas", "as perguntas mais feitas e como instalar", "Ver", "c:help"],
+    ["🎧", "Suporte", "fale com a equipe da CYRON", "Abrir", "link:suporte"]] },
+];
+const ATALHOS_DO_HUB = [["🎁", "Pegar carta do dia", "c:diario", 1], ["⚔️", "Duelo", "c:duelo", 2], ["🪪", "Meu perfil", "c:perfil", 2]];
+
+/* O endereço público da imagem de um emoji do aplicativo (para a miniatura grande). */
+function imagemDoEmoji(nome) {
+  const e = EMOJIS_DA_CYRON.get(nome);
+  return e ? `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "png"}?size=128&quality=lossless` : null;
+}
+
+/* Um botão do hub. Pura. */
+function botaoDoHub(id, emoji, rotulo, estilo = 2) {
+  return { type: 2, style: estilo, custom_id: `hub:${id}`, emoji: { name: emoji }, label: rotulo.slice(0, 80) };
+}
+
+/* A tela inicial. t = textos já na língua da pessoa. Pura. */
+function telaInicialDoHub(t, { adm, falta, semConfig, rosto, convite }) {
+  const areas = AREAS_DO_HUB.filter((a) => adm || !a.adm).map((a) => botaoDoHub(`a:${a.id}`, a.emoji, t(a.curto)));
+  const topo = { type: 10, content: `## ${t("Painel da CYRON")}\n${t("Tudo o que eu faço, num lugar só. Toque numa área.")}` };
+  const partes = [
+    rosto ? { type: 9, components: [topo], accessory: { type: 11, media: { url: rosto } } } : topo,
+    { type: 10, content: `-# ${t("PARA VOCÊ AGORA")}` },
+    { type: 1, components: ATALHOS_DO_HUB.map(([e, r, acao, estilo]) => botaoDoHub(acao, e, t(r), estilo)) },
+    { type: 12, items: [{ media: { url: `attachment://${adm ? "painel-adm" : "painel"}.jpg` } }] },
+    { type: 1, components: areas.slice(0, 3) },
+    ...(areas.length > 3 ? [{ type: 1, components: areas.slice(3) }] : []),
+  ];
+  if (adm) {
+    const travada = falta.length || semConfig;
+    partes.push({ type: 14 }, { type: 1, components: [travada
+      ? botaoDoHub("a:config", "🔴", t("Travada: falta permissão"), 4)
+      : botaoDoHub("a:config", "🟢", t("Tudo funcionando"), 3)] });
+  }
+  partes.push({ type: 10, content: `-# 👁️ ${t("Só você vê este painel")}` });
+  return { flags: COMPONENTES_V2, components: [{ type: 17, accent_color: 0x9b6bff, components: partes }] };
+}
+
+/* Uma área: a figurinha da CYRON no canto e cada função com o botão dela. Pura. */
+function telaDaAreaDoHub(t, area, { adm, falta, semConfig, rosto, convite, suporte }) {
+  const topo = { type: 10, content: `## ${area.emoji} ${t(area.titulo)}\n-# ${t(area.desc)}` };
+  const partes = [rosto ? { type: 9, components: [topo], accessory: { type: 11, media: { url: rosto } } } : topo];
+  if (area.id === "config" && (falta.length || semConfig)) {
+    partes.push({ type: 9, components: [{ type: 10, content: `⚠️ **${t("Falta permissão")}**\n-# ${falta.length ? falta.join(" · ") : t("A sala ⚙️-cyron não foi criada")}` }],
+      accessory: { type: 2, style: 5, label: t("Consertar"), emoji: { name: "🔧" }, url: convite } });
+  }
+  for (const [emoji, nome, desc, botao, acao, soAdm] of area.itens) {
+    if (soAdm && !adm) continue;
+    const acessorio = acao === "link:suporte"
+      ? { type: 2, style: 5, label: t(botao), url: suporte }
+      : { type: 2, style: acao === "c:duelo" ? 1 : 2, label: t(botao), custom_id: `hub:${acao}` };
+    partes.push({ type: 9, components: [{ type: 10, content: `${emoji} **${t(nome)}**${soAdm ? " 🔒" : ""}\n-# ${t(desc)}` }], accessory: acessorio });
+  }
+  partes.push({ type: 14 }, { type: 1, components: [botaoDoHub("inicio", "↩️", t("Voltar ao painel"))] },
+    { type: 10, content: `-# 👁️ ${t("Só você vê este painel")}` });
+  return { flags: COMPONENTES_V2, components: [{ type: 17, accent_color: 0x9b6bff, components: partes }] };
+}
+
+/* Os textos do hub numa língua: traduz tudo de uma vez (um bloco, uma linha por
+   texto); se a tradução embaralhar as linhas, fica o português. */
+const TEXTOS_DO_HUB = [...new Set([
+  "Painel da CYRON", "Tudo o que eu faço, num lugar só. Toque numa área.", "PARA VOCÊ AGORA", "Travada: falta permissão",
+  "Tudo funcionando", "Só você vê este painel", "Falta permissão", "A sala ⚙️-cyron não foi criada", "Consertar", "Voltar ao painel",
+  ...ATALHOS_DO_HUB.map((a) => a[1]),
+  ...AREAS_DO_HUB.flatMap((a) => [a.curto, a.titulo, a.desc, ...a.itens.flatMap((i) => [i[1], i[2], i[3]])]),
+])];
+const cacheDoHub = new Map(); // língua -> Map(texto pt -> texto)
+async function textosDoHub(lingua, guildId) {
+  if (!lingua || lingua === "pt") return (x) => x;
+  if (!cacheDoHub.has(lingua)) {
+    const [bloco] = await nalingua(lingua, guildId, TEXTOS_DO_HUB.join("\n")).catch(() => [null]);
+    const linhas = String(bloco || "").split("\n");
+    cacheDoHub.set(lingua, new Map(linhas.length === TEXTOS_DO_HUB.length ? TEXTOS_DO_HUB.map((x, i) => [x, linhas[i].trim() || x]) : []));
+  }
+  const m = cacheDoHub.get(lingua);
+  return (x) => m.get(x) || x;
+}
+
+async function contextoDoHub(inter) {
+  const adm = !!inter.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
+  const servidor = inter.guildId ? await servidorDoGuild(inter.guildId).catch(() => null) : null;
+  const falta = adm ? permissoesQueFaltam(inter.guild?.members?.me?.permissions) : [];
+  return { adm, falta, semConfig: adm && !!servidor && !servidor.canal_config, convite: `${linkDeConvite()}&guild_id=${inter.guildId}&disable_guild_select=true`,
+    suporte: SUPORTE.link, t: await textosDoHub(await linguaDe(inter), inter.guildId) };
+}
+
+async function abrirHub(inter) {
+  if (!inter.deferred && !inter.replied) await inter.deferReply({ flags: 64 });
+  const c = await contextoDoHub(inter);
+  const tela = telaInicialDoHub(c.t, { ...c, rosto: imagemDoEmoji("cy_aceno") });
+  return inter.editReply({ ...tela, files: [{ attachment: IMAGEM_DAS_AREAS[c.adm ? "adm" : "todos"], name: `${c.adm ? "painel-adm" : "painel"}.jpg` }] });
+}
+
+/* Um comando emprestado por botão: a mesma função do /comando, com as opções que o
+   botão ou o formulário trouxe (o resto vem vazio, e cada comando já sabe lidar). */
+function comoComando(inter, nome, valores = {}) {
+  const sombra = Object.create(inter);
+  const pega = (k) => (Object.prototype.hasOwnProperty.call(valores, k) ? valores[k] : null);
+  sombra.commandName = nome;
+  sombra.options = { getString: pega, getChannel: pega, getRole: pega, getInteger: pega, getBoolean: pega, getUser: pega,
+    getMember: pega, getNumber: pega, getAttachment: pega, getSubcommand: () => null, getSubcommandGroup: () => null, getFocused: () => "", data: [] };
+  sombra.isChatInputCommand = () => true;
+  sombra.isCommand = () => true;
+  sombra.isMessageContextMenuCommand = () => false;
+  sombra.isUserContextMenuCommand = () => false;
+  return sombra;
+}
+
+const FORMULARIOS_DO_HUB = {
+  evento: { titulo: "Criar evento", campos: [["o-que", "O que é?", "ex.: Urso, KvK, reunião", true], ["quando", "Quando?", "ex.: 20:30 · amanhã 21h · 15/12 19:00", true], ["detalhes", "Detalhes (opcional)", "", false]] },
+  sorteio: { titulo: "Criar sorteio", campos: [["premio", "Prêmio", "ex.: 500 gemas", true], ["duracao", "Duração", "ex.: 1h · 30min · 2d", true], ["ganhadores", "Quantos ganhadores?", "1", false]] },
+};
+
+async function cliqueDoHub(inter) {
+  const [, tipo, qual] = inter.customId.split(":");
+  const c = await contextoDoHub(inter);
+  const soAdm = async () => inter.reply({ flags: 64, content: `🔒 ${c.t("Só quem administra o servidor (Gerenciar servidor) pode usar isto.")}` });
+  if (inter.isModalSubmit()) {
+    const f = FORMULARIOS_DO_HUB[qual];
+    if (!f) return inter.deferUpdate().catch(() => {});
+    if (!c.adm) return soAdm();
+    const valores = {};
+    for (const [id] of f.campos) {
+      const v = inter.fields.getTextInputValue(id)?.trim();
+      if (v) valores[id] = id === "ganhadores" ? Math.max(1, Math.min(20, parseInt(v, 10) || 1)) : v;
+    }
+    return comandoDeInteracao(comoComando(inter, qual, valores));
+  }
+  if (tipo === "inicio") {
+    const tela = telaInicialDoHub(c.t, { ...c, rosto: imagemDoEmoji("cy_aceno") });
+    return inter.update({ ...tela, files: [{ attachment: IMAGEM_DAS_AREAS[c.adm ? "adm" : "todos"], name: `${c.adm ? "painel-adm" : "painel"}.jpg` }], attachments: [] });
+  }
+  if (tipo === "a") {
+    const area = AREAS_DO_HUB.find((a) => a.id === qual);
+    if (!area) return inter.deferUpdate();
+    if (area.adm && !c.adm) return soAdm();
+    return inter.update({ ...telaDaAreaDoHub(c.t, area, { ...c, rosto: imagemDoEmoji(area.rosto) }), attachments: [] });
+  }
+  if (tipo === "painel") {
+    if (!c.adm) return soAdm();
+    return abrirPainelDaCyron(inter);
+  }
+  if (tipo === "lingua") {
+    return inter.reply({ flags: 64, content: `🌍 ${c.t("Trocar meu idioma")}`, components: [{ type: 1, components: [{ type: 3, custom_id: "hub:l",
+      placeholder: c.t("Trocar meu idioma"), options: LINGUAS_MENU.slice(0, 25).map(([cod, , bandeira, nome]) => ({ label: nome, value: cod, emoji: { name: bandeira } })) }] }] });
+  }
+  if (tipo === "l" && inter.isStringSelectMenu?.()) return comandoDeInteracao(comoComando(inter, "mylanguage", { language: inter.values[0] }));
+  if (tipo === "f") {
+    const f = FORMULARIOS_DO_HUB[qual];
+    if (!f) return inter.deferUpdate();
+    if (!c.adm) return soAdm();
+    return inter.showModal({ custom_id: `hub:f:${qual}`, title: c.t(f.titulo).slice(0, 45), components: f.campos.map(([id, rotulo, exemplo, obrig]) => ({
+      type: 1, components: [{ type: 4, custom_id: id, label: c.t(rotulo).slice(0, 45), style: id === "detalhes" ? 2 : 1, required: obrig,
+        ...(exemplo ? { placeholder: exemplo.slice(0, 100) } : {}), max_length: id === "detalhes" ? 500 : 100 }] })) });
+  }
+  if (tipo === "c") {
+    const ehDeAdm = AREAS_DO_HUB.some((a) => a.itens.some((i) => i[4] === `c:${qual}` && (i[5] || a.adm)));
+    if (ehDeAdm && !c.adm) return soAdm();
+    try {
+      return await comandoDeInteracao(comoComando(inter, qual));
+    } catch (e) {
+      console.error(`hub: o botão de /${qual} falhou:`, e?.message || e);
+      if (!inter.replied && !inter.deferred) return inter.reply({ flags: 64, content: `🤔 ${c.t("Não consegui abrir isto agora. Tente pelo comando")} /${qual}.` });
+    }
+  }
+  return inter.deferUpdate().catch(() => {});
+}
+
 async function abrirPainelDaCyron(inter) {
   if (!inter.deferred && !inter.replied) await inter.deferReply({ flags: 64 });
   const servidor = await servidorDoGuild(inter.guildId);
@@ -29167,8 +29369,9 @@ async function comandoDeInteracao(inter) {
        banco lento gastava os três segundos e o painel morria em "O aplicativo
        não respondeu" -- sem nada no canal de erros, porque nada falhou. */
     /* Efêmero e de uma pessoa só: o painel fala a língua dela (a escolhida,
-       ou a do aparelho). */
-    return abrirPainelDaCyron(inter);
+       ou a do aparelho). Desde a repaginada, o /cyron é o painel único de todo
+       mundo; o painel de configuração mora no ⚙️ Configurar dele. */
+    return abrirHub(inter);
   }
 
   if (nome === "mylanguage") {
@@ -29268,6 +29471,9 @@ client.on("interactionCreate", async (inter) => {
        trocar o tipo do componente nao volta a quebrar isto. */
     if (inter.isMessageComponent() && inter.customId.startsWith("cyron:")) {
       return await cliquePainel(inter);
+    }
+    if ((inter.isMessageComponent() || inter.isModalSubmit()) && inter.customId.startsWith("hub:")) {
+      return await cliqueDoHub(inter);
     }
     if (inter.isMessageComponent() && inter.customId.startsWith("evento:")) {
       return await cliqueEvento(inter);
@@ -31206,8 +31412,7 @@ function soNoServidor(defs) {
 const GLOBAIS_DO_CYRON = soNoServidor(comLinguas([
   {
     name: "cyron",
-    description: "Abrir o painel de configuração da CYRON",
-    defaultMemberPermissions: PermissionFlagsBits.ManageGuild,
+    description: "Abrir o painel da CYRON",
     dmPermission: false,
   },
   {
