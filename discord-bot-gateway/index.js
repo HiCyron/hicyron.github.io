@@ -16301,7 +16301,9 @@ function botaoDoHub(id, emoji, rotulo, estilo = 2) {
   return { type: 2, style: estilo, custom_id: `hub:${id}`, emoji: { name: emoji }, label: rotulo.slice(0, 80) };
 }
 
-/* A tela inicial. t = textos já na língua da pessoa. Pura. */
+/* A tela inicial. t = textos já na língua da pessoa. Pura.
+   O Discord recusa dois botões com o mesmo custom_id na mesma mensagem: o
+   semáforo leva ao Configurar como o botão da área, mas com um id próprio. */
 function telaInicialDoHub(t, { adm, falta, semConfig, rosto, convite }) {
   const areas = AREAS_DO_HUB.filter((a) => adm || !a.adm).map((a) => botaoDoHub(`a:${a.id}`, a.emoji, t(a.curto)));
   const topo = { type: 10, content: `## ${t("Painel da CYRON")}\n${t("Tudo o que eu faço, num lugar só. Toque numa área.")}` };
@@ -16316,8 +16318,8 @@ function telaInicialDoHub(t, { adm, falta, semConfig, rosto, convite }) {
   if (adm) {
     const travada = falta.length || semConfig;
     partes.push({ type: 14 }, { type: 1, components: [travada
-      ? botaoDoHub("a:config", "🔴", t("Travada: falta permissão"), 4)
-      : botaoDoHub("a:config", "🟢", t("Tudo funcionando"), 3)] });
+      ? botaoDoHub("a:config:semaforo", "🔴", t("Travada: falta permissão"), 4)
+      : botaoDoHub("a:config:semaforo", "🟢", t("Tudo funcionando"), 3)] });
   }
   partes.push({ type: 10, content: `-# 👁️ ${t("Só você vê este painel")}` });
   return { flags: COMPONENTES_V2, components: [{ type: 17, accent_color: 0x9b6bff, components: partes }] };
