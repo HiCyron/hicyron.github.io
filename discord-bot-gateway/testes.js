@@ -19071,8 +19071,11 @@ process.on("exit", () => {
   verdade("jogador não vê Configurar nem o semáforo", !botoes(jog).some((b) => (b.custom_id || "").startsWith("hub:a:config")));
   const travada = H.telaInicialDoHub(t, { ...base, adm: true, falta: ["Gerenciar canais"] });
   verdade("servidor travado: o semáforo fica vermelho", botoes(travada).some((b) => (b.custom_id || "").startsWith("hub:a:config:") && b.style === 4));
-  ok("a imagem das áreas vai anexada (6 para a administração, 5 para o jogador)",
-    [adm, jog].map((x) => x.components[0].components.find((c) => c.type === 12).items[0].media.url).join(" "), "attachment://painel-adm.jpg attachment://painel.jpg");
+  verdade("sem cartão desenhado, o painel não leva imagem nenhuma", !adm.components[0].components.some((c) => c.type === 12));
+  const comCartao = H.telaInicialDoHub(t, { ...base, adm: false, cartao: true, cartaPronta: true, proximos: 2 });
+  ok("com o cartão, a imagem é o /perfil da pessoa", comCartao.components[0].components.find((c) => c.type === 12).items[0].media.url, "attachment://perfil.png");
+  verdade("e o que está esperando aparece embaixo dele", comCartao.components[0].components.some((c) => c.type === 10 && /carta do dia pronta/.test(c.content) && /2 eventos/.test(c.content)));
+  ok("e no botão da área", botoes(comCartao).filter((b) => /^hub:a:(diversao|eventos)$/.test(b.custom_id)).map((b) => b.label).join(" | "), "Eventos · 2 | Diversão · carta!");
   const config = H.AREAS_DO_HUB.find((a) => a.id === "config");
   const telaTravada = H.telaDaAreaDoHub(t, config, { ...base, adm: true, falta: ["Gerenciar canais"] });
   ok("Configurar travado: a primeira linha conserta, com o convite certo", telaTravada.components[0].components[1].accessory.url, "https://convite");

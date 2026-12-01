@@ -16262,7 +16262,6 @@ async function carregarSuporte(guildId) {
    ⚙️ Configurar é o painel de sempre (abrirPainelDaCyron) e só aparece para
    quem administra. Componentes novos do Discord (IS_COMPONENTS_V2). */
 const COMPONENTES_V2 = 1 << 15;
-const IMAGEM_DAS_AREAS = { adm: fileURLToPath(new URL("./img/painel-adm.jpg", import.meta.url)), todos: fileURLToPath(new URL("./img/painel.jpg", import.meta.url)) };
 const AREAS_DO_HUB = [
   { id: "idioma", emoji: "🌐", curto: "Idioma", titulo: "Idioma e tradução", desc: "Sua língua e os jeitos de traduzir", rosto: "cy_rosto_mundo", itens: [
     ["🌍", "Trocar meu idioma", "vale em todo servidor com a CYRON", "Trocar", "lingua"],
@@ -16307,14 +16306,20 @@ function botaoDoHub(id, emoji, rotulo, estilo = 2) {
 /* A tela inicial. t = textos já na língua da pessoa. Pura.
    O Discord recusa dois botões com o mesmo custom_id na mesma mensagem: o
    semáforo leva ao Configurar como o botão da área, mas com um id próprio. */
-function telaInicialDoHub(t, { adm, falta, semConfig, rosto, convite }) {
-  const areas = AREAS_DO_HUB.filter((a) => adm || !a.adm).map((a) => botaoDoHub(`a:${a.id}`, a.emoji, t(a.curto)));
+function telaInicialDoHub(t, { adm, falta, semConfig, rosto, cartao = false, cartaPronta = false, proximos = 0 }) {
+  /* O que a pessoa tem esperando aparece no próprio botão da área. */
+  const aviso = { diversao: cartaPronta ? t("carta!") : "", eventos: proximos ? String(proximos) : "" };
+  const areas = AREAS_DO_HUB.filter((a) => adm || !a.adm).map((a) => botaoDoHub(`a:${a.id}`, a.emoji, aviso[a.id] ? `${t(a.curto)} · ${aviso[a.id]}` : t(a.curto)));
+  const info = [cartaPronta && `🎁 ${t("carta do dia pronta")}`, proximos && `📅 ${proximos} ${t("eventos nas próximas 24 h")}`].filter(Boolean).join(" · ");
   const topo = { type: 10, content: `## ${t("Painel da CYRON")}\n${t("Tudo o que eu faço, num lugar só. Toque numa área.")}` };
   const partes = [
     rosto ? { type: 9, components: [topo], accessory: { type: 11, media: { url: rosto } } } : topo,
+    /* O cartão da pessoa (o mesmo do /perfil, com o estilo do Estúdio) e o que
+       está esperando por ela -- o que os botões sozinhos não mostram. */
+    ...(cartao ? [{ type: 12, items: [{ media: { url: "attachment://perfil.png" } }] }] : []),
+    ...(info ? [{ type: 10, content: info }] : []),
     { type: 10, content: `-# ${t("PARA VOCÊ AGORA")}` },
     { type: 1, components: ATALHOS_DO_HUB.map(([e, r, acao, estilo]) => botaoDoHub(acao, e, t(r), estilo)) },
-    { type: 12, items: [{ media: { url: `attachment://${adm ? "painel-adm" : "painel"}.jpg` } }] },
     { type: 1, components: areas.slice(0, 3) },
     ...(areas.length > 3 ? [{ type: 1, components: areas.slice(3) }] : []),
   ];
@@ -16353,6 +16358,7 @@ function telaDaAreaDoHub(t, area, { adm, falta, semConfig, rosto, convite, supor
 const TEXTOS_DO_HUB = [...new Set([
   "Painel da CYRON", "Tudo o que eu faço, num lugar só. Toque numa área.", "PARA VOCÊ AGORA", "Travada: falta permissão",
   "Tudo funcionando", "Só você vê este painel", "Falta permissão", "A sala ⚙️-cyron não foi criada", "Consertar", "Voltar ao painel",
+  "carta!", "carta do dia pronta", "eventos nas próximas 24 h",
   ...ATALHOS_DO_HUB.map((a) => a[1]),
   ...AREAS_DO_HUB.flatMap((a) => [a.curto, a.titulo, a.desc, ...a.itens.flatMap((i) => [i[1], i[2], i[3]])]),
 ])];
@@ -16376,11 +16382,33 @@ async function contextoDoHub(inter) {
     suporte: SUPORTE.link, t: await textosDoHub(await linguaDe(inter), inter.guildId) };
 }
 
+/* O que é da pessoa: o cartão do /perfil, a carta do dia e os eventos das
+   próximas 24 h. Cada parte que falhar só some do painel. */
+async function dadosDoHub(inter) {
+  const servidor = inter.guildId ? await servidorDoGuild(inter.guildId).catch(() => null) : null;
+  const lingua = await linguaDe(inter);
+  const [perfil, diario, eventos] = await Promise.all([
+    inter.guild && inter.member?.displayAvatarURL && servidor ? perfilDe(inter.guild, inter.member, servidor, lingua).catch(() => null) : null,
+    sb(`cyron_diario?user_id=eq.${inter.user.id}&select=ultimo_dia`).catch(() => null),
+    servidor ? eventosDoServidor(servidor.id).catch(() => []) : [],
+  ]);
+  const agora = Date.now();
+  return {
+    imagem: perfil?.imagem || null,
+    cartaPronta: Array.isArray(diario) && (!diario[0] || diario[0].ultimo_dia !== hojeISO()),
+    proximos: (eventos || []).filter((e) => { const q = Date.parse(e.quando); return q >= agora && q <= agora + 864e5; }).length,
+  };
+}
+
+async function inicioDoHub(inter, c) {
+  const d = await dadosDoHub(inter);
+  const tela = telaInicialDoHub(c.t, { ...c, rosto: imagemDoEmoji("cy_aceno"), cartao: !!d.imagem, cartaPronta: d.cartaPronta, proximos: d.proximos });
+  return inter.editReply({ ...tela, files: d.imagem ? [{ attachment: d.imagem, name: "perfil.png" }] : [], attachments: [] });
+}
+
 async function abrirHub(inter) {
   if (!inter.deferred && !inter.replied) await inter.deferReply({ flags: 64 });
-  const c = await contextoDoHub(inter);
-  const tela = telaInicialDoHub(c.t, { ...c, rosto: imagemDoEmoji("cy_aceno") });
-  return inter.editReply({ ...tela, files: [{ attachment: IMAGEM_DAS_AREAS[c.adm ? "adm" : "todos"], name: `${c.adm ? "painel-adm" : "painel"}.jpg` }] });
+  return inicioDoHub(inter, await contextoDoHub(inter));
 }
 
 /* Um comando emprestado por botão: a mesma função do /comando, com as opções que o
@@ -16422,8 +16450,9 @@ async function cliqueDoHub(inter) {
     return comandoDeInteracao(comoComando(inter, qual, valores));
   }
   if (tipo === "inicio") {
-    const tela = telaInicialDoHub(c.t, { ...c, rosto: imagemDoEmoji("cy_aceno") });
-    return inter.update({ ...tela, files: [{ attachment: IMAGEM_DAS_AREAS[c.adm ? "adm" : "todos"], name: `${c.adm ? "painel-adm" : "painel"}.jpg` }], attachments: [] });
+    /* Desenhar o cartão leva tempo: reconhece o clique antes. */
+    await inter.deferUpdate();
+    return inicioDoHub(inter, c);
   }
   if (tipo === "a") {
     const area = AREAS_DO_HUB.find((a) => a.id === qual);
