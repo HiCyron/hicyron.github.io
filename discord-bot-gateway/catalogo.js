@@ -128,7 +128,7 @@ export const RECURSOS = [
     categoria: "traduzir",
     plano: "gratis",
     nome: { pt: "Tradutor por mensagem", en: "Per-message translator" },
-    como: { pt: "Painel /cyron, um botão", en: "/cyron panel, one button" },
+    como: { pt: "/cyron → ⚙️ Configurar, um botão", en: "/cyron → ⚙️ Configure, one button" },
     oque: {
       pt: "Ligado no painel, o bot abre um tópico ao lado de cada mensagem do canal escolhido com o seletor de línguas dentro — e fecha o tópico sozinho, para a barra lateral não virar uma lista de tópicos mortos.",
       en: "Switched on in the panel, the bot opens a thread beside every message in the chosen channel with the language picker inside — then closes the thread itself, so your sidebar never becomes a graveyard.",
@@ -284,7 +284,7 @@ export const RECURSOS = [
     categoria: "traduzir",
     plano: "gratis",
     nome: { pt: "Palavras que eu não traduzo", en: "Words I leave alone" },
-    como: { pt: "Painel /cyron → 📖", en: "/cyron panel → 📖" },
+    como: { pt: "/cyron → ⚙️ Configurar → 📖", en: "/cyron → ⚙️ Configure → 📖" },
     oque: {
       pt: "A lista da casa: apelidos, siglas da aliança, nomes de eventos. O tradutor recebe o texto com esses pedaços escondidos e devolve com eles intactos — ninguém vira “Melhor” porque se chama Best.",
       en: "The house list: nicknames, alliance tags, event names. The translator gets the text with those pieces hidden and hands them back untouched — nobody becomes “Melhor” just because they are called Best.",

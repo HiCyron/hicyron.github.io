@@ -21431,7 +21431,7 @@ async function telaDaIndicacao(servidor) {
     title: "🤝 Indique e ganhe",
     description: `Indique a CYRON para outra aliança. Quando ela usar de verdade, **os dois servidores ganham ${INDICACAO.dias} dias de Pro**.\n\n` +
       `**O código deste servidor:** \`${codigoDeIndicacao(servidor.id)}\`\n` +
-      "_O dono do outro servidor coloca esse código no painel dele: /cyron → aba Plano → 🤝 → Fui indicado._\n\n" +
+      "_O dono do outro servidor coloca esse código no painel dele: /cyron → ⚙️ Configurar → 🧩 Painel do servidor → aba Plano → 🤝 → Fui indicado._\n\n" +
       `**Regras**\n${regrasDaIndicacao()}`,
     fields: [{ name: "Suas indicações",
       value: `⏳ ${conta("pendente")} em andamento · ✅ ${conta("valida")} valeram · 🎁 ${ganhos * INDICACAO.dias} dias ganhos`, inline: false }],
@@ -26822,7 +26822,7 @@ async function cartaoDeVencimento(guild, servidor, venc, idioma) {
         "",
         await T("Depois disso o servidor volta ao plano grátis. **Nada é apagado**: o que passar do limite apenas para de crescer."),
         "",
-        await T("Para continuar, use os botões abaixo, ou abra **/cyron** no servidor → **💳 Plano** (Pix e código também estão lá)."),
+        await T("Para continuar, use os botões abaixo, ou abra **/cyron** → **⚙️ Configurar** → **🧩 Painel do servidor** → **💳 Plano** (Pix e código também estão lá)."),
       ].join("\n"),
     }],
     components: [{ type: 1, components: [...botoes, botaoDeSuporte()].slice(0, 5) }],
@@ -26839,7 +26839,7 @@ async function cartaoDoPrimeiroPasso(guild, servidor, idioma) {
       description: [
         await T("Vi que a CYRON está em **{0}**, mas ainda não traduziu nenhuma mensagem. São 3 passos:", guild.name),
         "",
-        await T("**1.** No servidor, escreva **/cyron** e abra a aba **🌐 Tradução**. Marque os canais onde vocês conversam."),
+        await T("**1.** No servidor, escreva **/cyron**, toque em **⚙️ Configurar** → **🧩 Painel do servidor** e abra a aba **🌐 Tradução**. Marque os canais onde vocês conversam."),
         porta
           ? await T("**2.** Cada membro escolhe o idioma dele em {0}, uma vez só.", `<#${porta}>`)
           : await T("**2.** Cada membro escolhe o idioma dele no canal 🌐, uma vez só."),
@@ -26895,7 +26895,7 @@ async function problemasDoServidor(guild, servidor) {
     const canal = guild.channels?.cache?.get(String(sala.canal_id)) ||
       await guild.channels?.fetch?.(String(sala.canal_id)).catch(() => null);
     if (!canal) {
-      achados.push({ texto: "A sala de {0} foi apagada. Abra **/cyron** → **🌐 Tradução** que eu crio outra.", args: [nomeDoIdioma(sala.idioma)] });
+      achados.push({ texto: "A sala de {0} foi apagada. Abra **/cyron** → **⚙️ Configurar** → **🧩 Painel do servidor** → **🌐 Tradução** que eu crio outra.", args: [nomeDoIdioma(sala.idioma)] });
       continue;
     }
     const pode = eu ? canal.permissionsFor?.(eu) : null;
@@ -26926,7 +26926,7 @@ async function cartaoDeParado(guild, servidor, dias, idioma) {
   }
   linhas.push("", await T("Dica: reagir com a bandeira de um país (🇺🇸 🇧🇷 🇪🇸…) numa mensagem manda a tradução no privado de quem reagiu, em qualquer canal."));
   if (podeTestar(servidor)) {
-    linhas.push(await T("O teste grátis de 7 dias libera as salas por idioma: **/cyron** → **💳 Plano** → **🎁**."));
+    linhas.push(await T("O teste grátis de 7 dias libera as salas por idioma: **/cyron** → **⚙️ Configurar** → **🧩 Painel do servidor** → **💳 Plano** → **🎁**."));
   }
   return {
     embeds: [{ color: COR, title: await T("😴 A CYRON está parada em {0}", guild.name), description: linhas.join("\n") }],
@@ -27879,7 +27879,7 @@ function paginaDaAjuda(pagina, souAdmin) {
   }
   if (p.id === "admin") {
     return { id: p.id, title: "⚙️ Quem administra", footer: rodape, description:
-      "Só quem administra o servidor vê estes comandos. O `/cyron` abre o painel com tudo: canais traduzidos, plano e limites." };
+      "Só quem administra o servidor vê estes comandos. O `/cyron` é o painel de todo mundo; quem administra vê nele o ⚙️ Configurar, com canais traduzidos, plano e limites." };
   }
   return { id: "inicio", title: "🌐 CYRON — Ajuda", ...fotoDaCyron("aceno"), footer: rodape, description: [
     "**1️⃣ Escolha a sua língua** no menu aqui embaixo.",
@@ -31450,6 +31450,9 @@ const GLOBAIS_DO_CYRON = soNoServidor(comLinguas([
   {
     name: "cyron",
     description: "Abrir o painel da CYRON",
+    /* null, e não ausente: sem o campo, o Discord manteria a trava antiga
+       (Gerenciar servidor) e os jogadores nunca veriam o painel. */
+    defaultMemberPermissions: null,
     dmPermission: false,
   },
   {
