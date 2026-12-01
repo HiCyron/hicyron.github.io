@@ -19107,6 +19107,18 @@ process.on("exit", () => {
   verdade("os cliques do painel chegam ao hub", /customId\.startsWith\("hub:"\)\) \{\s*return await cliqueDoHub\(inter\);/.test(idx));
 }
 
+/* ====== DUELO EM VÁRIAS SALAS: CADA CÓPIA COM OS SEUS ANEXOS (01/12/2026) ====== */
+{
+  const D = carregar(["desmarcarCarga"]);
+  globalThis.desmarcar ??= (t) => t;
+  const carga = { content: "", files: [{ attachment: Buffer.from("x"), name: "duelo.webp" }], attachments: [] };
+  const copias = [1, 2, 3, 4, 5].map(() => D.desmarcarCarga(carga, null));
+  /* o que o discord.js faz em cada edição (MessagePayload.resolveBody) */
+  for (const c of copias) c.attachments.push(...c.files.map((f, i) => ({ id: String(i) })));
+  ok("cada cópia do duelo leva 1 anexo para 1 arquivo, mesmo editadas juntas", copias.map((c) => c.attachments.length).join(","), "1,1,1,1,1");
+  ok("e a carga original não é tocada", carga.attachments.length, 0);
+}
+
 resumiu = true;
 if (falhou.length) {
   console.log(`\n  ${falhou.length} teste(s) falharam de ${passou + falhou.length}:\n`);

@@ -16718,6 +16718,12 @@ function desmarcar(texto, L) {
 function desmarcarCarga(carga, L) {
   const d = (t) => desmarcar(t, L);
   const novo = { ...carga };
+  /* Cada edição com o seu próprio files e attachments. O discord.js EMPURRA
+     os anexos novos para dentro do attachments que recebe; as cópias do duelo,
+     editadas juntas, dividiam o mesmo array, e a quinta saía com 5 anexos para
+     1 arquivo (ATTACHMENT_NOT_FOUND, 01/12) -- e o duelo travava. */
+  if (Array.isArray(carga.attachments)) novo.attachments = [...carga.attachments];
+  if (Array.isArray(carga.files)) novo.files = [...carga.files];
   if (typeof novo.content === "string") novo.content = d(novo.content).slice(0, 2000);
   if (Array.isArray(novo.embeds)) {
     novo.embeds = novo.embeds.map((e) => ({ ...e,
