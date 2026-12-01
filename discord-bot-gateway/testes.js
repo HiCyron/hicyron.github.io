@@ -19067,10 +19067,10 @@ process.on("exit", () => {
   const jog = H.telaInicialDoHub(t, { ...base, adm: false });
   ok("o painel usa os componentes novos do Discord", adm.flags, 1 << 15);
   ok("tudo dentro de um cartão só", adm.components.length + ":" + adm.components[0].type, "1:17");
-  verdade("administração vê Configurar e o semáforo verde", botoes(adm).some((b) => b.custom_id === "hub:a:config" && b.style === 3));
-  verdade("jogador não vê Configurar nem o semáforo", !botoes(jog).some((b) => b.custom_id === "hub:a:config"));
+  verdade("administração vê Configurar e o semáforo verde", botoes(adm).some((b) => b.custom_id === "hub:a:config") && botoes(adm).some((b) => b.custom_id.startsWith("hub:a:config:") && b.style === 3));
+  verdade("jogador não vê Configurar nem o semáforo", !botoes(jog).some((b) => (b.custom_id || "").startsWith("hub:a:config")));
   const travada = H.telaInicialDoHub(t, { ...base, adm: true, falta: ["Gerenciar canais"] });
-  verdade("servidor travado: o semáforo fica vermelho", botoes(travada).some((b) => b.custom_id === "hub:a:config" && b.style === 4));
+  verdade("servidor travado: o semáforo fica vermelho", botoes(travada).some((b) => (b.custom_id || "").startsWith("hub:a:config:") && b.style === 4));
   ok("a imagem das áreas vai anexada (6 para a administração, 5 para o jogador)",
     [adm, jog].map((x) => x.components[0].components.find((c) => c.type === 12).items[0].media.url).join(" "), "attachment://painel-adm.jpg attachment://painel.jpg");
   const config = H.AREAS_DO_HUB.find((a) => a.id === "config");
@@ -19082,6 +19082,8 @@ process.on("exit", () => {
     if (contar(tela.components) > 40) falhou.push("uma tela do painel passou de 40 componentes");
     for (const b of botoes(tela)) if ((b.custom_id || "").length > 100 || (b.label || "").length > 80) falhou.push(`botão grande demais: ${b.custom_id}`);
     for (const linha of tela.components[0].components.filter((c) => c.type === 1)) if (linha.components.length > 5) falhou.push("linha com mais de 5 botões");
+    const ids = botoes(tela).map((b) => b.custom_id).filter(Boolean);
+    if (new Set(ids).size !== ids.length) falhou.push(`botões com o mesmo custom_id na mesma tela (o Discord recusa): ${ids.filter((x, i) => ids.indexOf(x) !== i).join(", ")}`);
   }
   passou++;
   const comandos = new Set([...idx.matchAll(/COMANDOS_DE_TODOS = new Set\(\[([^\]]+)\]/g)].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1])));
