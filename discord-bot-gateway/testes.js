@@ -19119,6 +19119,14 @@ process.on("exit", () => {
   ok("e a carga original não é tocada", carga.attachments.length, 0);
 }
 
+/* ====== A FOTO DA CYRON (01/12/2026) ====== */
+{
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("a foto nova existe e cabe no limite do Discord (10 MB)", existsSync(`${aqui}/img/avatar.png`) && statSync(`${aqui}/img/avatar.png`).size < 10 * 1024 * 1024);
+  verdade("a troca acontece uma vez só, pela versão guardada", /foto_versao/.test(idx) && /guardados\.falhou \|\| String\(guardados\.foto_versao/.test(idx));
+  verdade("e roda quando o bot liga", /trocarFotoDaCyron\(\)\.catch/.test(idx));
+}
+
 resumiu = true;
 if (falhou.length) {
   console.log(`\n  ${falhou.length} teste(s) falharam de ${passou + falhou.length}:\n`);

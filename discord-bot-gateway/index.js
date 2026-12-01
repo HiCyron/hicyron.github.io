@@ -14431,6 +14431,23 @@ function carinha(nome, reserva) {
   return e ? { id: e.id, name: e.name, animated: !!e.animated } : { name: reserva };
 }
 
+/* A foto de perfil e o ícone do app saem de img/avatar.png. Quando a foto muda,
+   VERSAO_DA_FOTO sobe e o bot troca as duas na próxima partida, uma vez só (a
+   versão fica no ajuste; o Discord limita trocas de foto, e banco fora do ar
+   não vira "trocar de novo"). 1 = a CYRON de fundo azul-claro (01/12/2026). */
+const VERSAO_DA_FOTO = "1";
+const FOTO_DA_CYRON = fileURLToPath(new URL("./img/avatar.png", import.meta.url));
+async function trocarFotoDaCyron() {
+  if (!umaVezPorProcesso("foto-da-cyron")) return;
+  const guardados = await ajustes();
+  if (guardados.falhou || String(guardados.foto_versao ?? "") === VERSAO_DA_FOTO) return;
+  const foto = readFileSync(FOTO_DA_CYRON);
+  await client.user.setAvatar(foto);
+  await client.application?.edit?.({ icon: foto }).catch((e) => console.error("foto: o ícone do app ficou como estava:", e?.message || e));
+  await porAjuste("foto_versao", VERSAO_DA_FOTO);
+  console.log("foto: a CYRON trocou a foto de perfil");
+}
+
 async function garantirEmojisDaCyron() {
   if (!umaVezPorProcesso("emojis-da-cyron")) return;
   try {
@@ -32666,6 +32683,7 @@ client.once("clientReady", () => {
     publicarComandosDoDono(g).catch(() => { /* ja' registrado no log */ });
   }
   garantirEmojisDaCyron();
+  trocarFotoDaCyron().catch((e) => console.error("foto: não troquei:", e?.message || e));
 
   /* Ao subir, a lista de bots recebe os comandos e o numero -- um minuto
      depois, quando os comandos ja' foram arrumados. */
