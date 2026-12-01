@@ -19050,6 +19050,7 @@ process.on("exit", () => {
   verdade("a chegada acontece quando ela entra num servidor", /await chegadaDaCyron\(guild, servidor\)/.test(idx));
   verdade("o diagnóstico do app ganhou o semáforo", /id: "permissoes", nivel: "erro"/.test(idx) && /id: "escondidos"/.test(idx) && /id: "parada"/.test(idx));
   verdade("toda mensagem passa pela troca de emojis", /client\.rest\.request = async \(pedido\)/.test(idx));
+  verdade("desenho novo troca os emojis antigos uma vez só, pela versão guardada", /emojis_proprios_versao/.test(idx) && /emojis\.delete\(velho\.id\)/.test(idx) && /!guardados\.falhou/.test(idx));
 }
 
 resumiu = true;

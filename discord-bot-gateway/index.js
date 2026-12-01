@@ -14241,6 +14241,8 @@ const ROSTOS_DA_CYRON = ["pensando", "amei", "coracao", "mundo", "nerd", "estilo
 const PASTA_DOS_ROSTOS = fileURLToPath(new URL("./img/figurinhas/rostos/", import.meta.url));
 /* Os emojis próprios da repaginada (emojis-cyron.js): um arquivo por emoji, GIF quando anima. */
 const PASTA_DOS_EMOJIS = fileURLToPath(new URL("./img/emojis/", import.meta.url));
+/* 1 = primeiro desenho; 2 = desenho maior, ocupando o quadradinho (01/12/2026). */
+const VERSAO_DOS_EMOJIS_PROPRIOS = "2";
 
 /* ---------------- 🎨 as figurinhas e emojis da CYRON no PROPRIO servidor ----------------
 
@@ -14444,18 +14446,33 @@ async function garantirEmojisDaCyron() {
       novos++;
     }
     /* Os emojis próprios da repaginada: um por emoji comum que a CYRON usa,
-       muitos animados. Um que o Discord recuse não segura os outros. */
+       muitos animados. Um que o Discord recuse não segura os outros.
+
+       Quando o desenho muda, VERSAO_DOS_EMOJIS_PROPRIOS sobe: na próxima
+       partida, cada emoji antigo sai e o novo entra com o mesmo nome. A versão
+       fica no ajuste, para isso acontecer uma vez só -- e banco fora do ar não
+       vira "trocar tudo de novo". */
+    const guardados = await ajustes();
+    const trocar = !guardados.falhou && String(guardados.emojis_proprios_versao ?? "") !== VERSAO_DOS_EMOJIS_PROPRIOS;
+    let recusados = 0;
     for (const arquivo of readdirSync(PASTA_DOS_EMOJIS).filter((f) => /\.(gif|png)$/.test(f))) {
       const nome = arquivo.replace(/\.(gif|png)$/, "");
-      if (EMOJIS_DA_CYRON.has(nome)) continue;
+      const velho = EMOJIS_DA_CYRON.get(nome);
+      if (velho && !trocar) continue;
       try {
+        if (velho) {
+          await client.application.emojis.delete(velho.id);
+          EMOJIS_DA_CYRON.delete(nome);
+        }
         const e = await client.application.emojis.create({ attachment: PASTA_DOS_EMOJIS + arquivo, name: nome });
         EMOJIS_DA_CYRON.set(nome, { id: e.id, name: e.name, animated: !!e.animated });
         novos++;
       } catch (e) {
+        recusados++;
         console.error(`emojis: o Discord recusou ${nome}:`, e?.message || e);
       }
     }
+    if (trocar && !recusados) await porAjuste("emojis_proprios_versao", VERSAO_DOS_EMOJIS_PROPRIOS).catch(() => {});
     novos += await trocarEmojisDoKingshot(publicados, [...emojisDoKingshot(), ...emojisDoKingshot(PASTA_DOS_EVENTOS),
       ...emojisDoKingshot(PASTA_DOS_TITULOS, readFileSync, readdirSync, "tt")]);
     SUBIDA_DOS_EMOJIS.pronta = true;
