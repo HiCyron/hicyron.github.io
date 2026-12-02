@@ -20942,15 +20942,15 @@ async function montarPainel(guild, servidor, idioma = "", aba = "resumo") {
     componentesDoPainel(servidor, doMenu, limite, orfas, elegiveis, aba, ligadas), idioma, motor) };
 }
 
-async function cartaoDeConfig(guild, servidor) {
+async function cartaoDeConfig(guild, servidor, { descer = false } = {}) {
   const canal = await guild.channels.fetch(servidor.canal_config).catch(() => null);
   if (!canal) return;
 
   const { embed, componentes } = await montarPainel(guild, servidor, await linguaDaSalaCyron(guild));
   const assinatura = assinaturaDoCartao(embed, componentes);
-  if (jaDesenhado(servidor.msg_config, assinatura)) return;
+  if (!descer && jaDesenhado(servidor.msg_config, assinatura)) return;
 
-  if (servidor.msg_config) {
+  if (!descer && servidor.msg_config) {
     const antiga = await canal.messages.fetch(servidor.msg_config).catch(() => null);
     if (antiga) {
       const antes = antiga.embeds?.[0]
@@ -20964,11 +20964,69 @@ async function cartaoDeConfig(guild, servidor) {
     }
   }
 
+  /* Descendo, o novo nasce embaixo ANTES de o velho sair: se o envio falhar,
+     o painel de antes continua lá. */
+  const velho = descer ? servidor.msg_config : null;
   const nova = await canal.send({ embeds: [embed], components: componentes, allowedMentions: { parse: [] } });
   await nova.pin("painel da CYRON").catch(() => {});
   await apagarAvisoDeFixado(canal, nova.id);
   await sbPatch(`cyron_servidor?id=eq.${encodeURIComponent(servidor.id)}`, { msg_config: nova.id });
   servidor.msg_config = nova.id;
+  marcarDesenhado(nova.id, assinatura);
+  if (velho) await (await canal.messages.fetch(velho).catch(() => null))?.delete().catch(() => {});
+}
+
+/* 🧹 A SALA ⚙️-cyron ARRUMADA (dono, 02/12/2026: "a sala da cyron fica muito
+   poluída depois de uns dias, apagando o painel da vista do adm").
+
+   O painel é fixado e editado no lugar, e cada aviso meu (o recibo da semana,
+   os marcos e a indicação, o limite, a oferta das salas, o Estúdio) o empurrava
+   para cima, até sumir da tela. Agora, na varredura de meia em meia hora:
+   - os avisos meus com mais de 3 dias saem (nunca o painel, nunca o que alguém
+     fixou, nunca a pergunta do modo ainda sem resposta);
+   - se ficou alguma coisa depois do painel, ele desce e volta a ser a última
+     mensagem. Só não desce no meio de uma conversa: com alguém escrevendo há
+     menos de 10 minutos, espera a próxima volta.
+   Mensagem de gente nunca é apagada. */
+const AVISO_SOME_EM = 3 * 24 * 3600 * 1000;
+const CONVERSA_RECENTE = 10 * 60 * 1000;
+
+/* Os avisos meus que já passaram do prazo, e o "fixou uma mensagem" (tipo 6). Pura. */
+function avisosVencidos(msgs, { euId, painelId, perguntando = false, agora = Date.now() }) {
+  return msgs.filter((m) => {
+    if (!m || !euId || m.author?.id !== euId || m.id === painelId) return false;
+    if (m.type === 6) return true;
+    if (m.pinned) return false;
+    if (perguntando && String(m.embeds?.[0]?.title || "").startsWith("👋")) return false;
+    return agora - (m.createdTimestamp || agora) >= AVISO_SOME_EM;
+  });
+}
+
+/* Se o painel precisa descer. msgs: da mais nova para a mais velha. Pura. */
+function painelPrecisaDescer(msgs, { euId, painelId, agora = Date.now() }) {
+  const ultima = msgs[0];
+  if (!ultima || !painelId || ultima.id === painelId) return false;
+  if (ultima.author?.id !== euId && agora - (ultima.createdTimestamp || agora) < CONVERSA_RECENTE) return false;
+  return true;
+}
+
+async function arrumarSalaCyron(guild, servidor, agora = Date.now()) {
+  if (!servidor?.canal_config || !servidor.msg_config) return;
+  const canal = guild.channels.cache.get(String(servidor.canal_config));
+  if (!canal?.messages?.fetch) return;
+  const lista = [...((await canal.messages.fetch({ limit: 50 }).catch(() => null))?.values?.() || [])]
+    .sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
+  if (!lista.length) return;
+  const euId = client.user?.id;
+  const painelId = String(servidor.msg_config);
+  const foram = new Set();
+  for (const m of avisosVencidos(lista, { euId, painelId, perguntando: modoDe(servidor) === "escolher", agora })) {
+    if (await m.delete().then(() => true).catch(() => false)) foram.add(m.id);
+  }
+  if (foram.size) rastrear("sala-cyron", "avisos-apagados", { guild: guild.id, detalhe: String(foram.size) });
+  if (painelPrecisaDescer(lista.filter((m) => !foram.has(m.id)), { euId, painelId, agora })) {
+    await cartaoDeConfig(guild, servidor, { descer: true });
+  }
 }
 
 /* Mudanca que deu certo nao vira mensagem nova.
@@ -26804,6 +26862,7 @@ async function atualizarCartoes() {
       const servidor = await servidorDoGuild(guild.id);
       if (!servidor?.canal_config) continue;
       await cartaoDeConfig(guild, servidor);
+      await arrumarSalaCyron(guild, servidor).catch((e) => console.error("config: não arrumei a sala de", guild.name, e?.message || e));
     } catch (e) {
       console.error("config: nao consegui atualizar o cartão de", guild.name, e?.message || e);
     }
