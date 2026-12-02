@@ -5776,7 +5776,7 @@ function conferirCartao(onde, embed, componentes = []) {
     verdade("a ficha do cliente pula a busca quando nada mudou",
       /if \(jaDesenhado\(servidor\.msg_admin, assinatura\)\) return;/.test(idx));
     verdade("o painel do servidor também",
-      /if \(jaDesenhado\(servidor\.msg_config, assinatura\)\) return;/.test(idx));
+      /if \(!descer && jaDesenhado\(servidor\.msg_config, assinatura\)\) return;/.test(idx));
     verdade("o nome do servidor é acompanhado na volta do relógio e na hora",
       /await acompanharNome\(servidor\);/.test(idx) && /client\.on\("guildUpdate"/.test(idx));
     /* O top.gg reprovou o bot por criar convite sozinho no servidor de quem o
@@ -19315,6 +19315,45 @@ process.on("exit", () => {
   } finally {
     Object.assign(globalThis, antes);
   }
+}
+
+/* ====== A SALA ⚙️-cyron ARRUMADA (02/12/2026) ======
+ * O painel volta a ser a última mensagem e os avisos da CYRON somem em 3 dias. */
+{
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  const S = carregar(["AVISO_SOME_EM", "CONVERSA_RECENTE", "avisosVencidos", "painelPrecisaDescer"]);
+  const agora = Date.parse("2026-12-10T12:00:00Z");
+  const dia = 24 * 3600 * 1000;
+  const eu = "bot";
+  const msg = (id, autor, idade, extra = {}) => ({ id, author: { id: autor }, createdTimestamp: agora - idade, type: 0, embeds: [], ...extra });
+  const sala = [
+    msg("m1", eu, 4 * dia),                                                   // aviso velho: sai
+    msg("m2", eu, 1 * dia),                                                   // aviso novo: fica
+    msg("m3", "ana", 9 * dia),                                                // gente: nunca
+    msg("painel", eu, 20 * dia),                                              // o painel: nunca
+    msg("m4", eu, 5 * dia, { pinned: true }),                                 // fixado por alguém: fica
+    msg("m5", eu, 6 * dia, { embeds: [{ title: "👋 Como você quer usar?" }] }), // pergunta do modo
+    msg("m6", eu, 0, { type: 6 }),                                            // "fixou uma mensagem": sai
+    msg("m7", "outro-bot", 9 * dia),                                          // mensagem de outro bot: nunca
+  ];
+  const ids = (l) => l.map((m) => m.id).join(",");
+  ok("saem só os avisos meus vencidos e o \"fixou uma mensagem\"",
+    ids(S.avisosVencidos(sala, { euId: eu, painelId: "painel", perguntando: true, agora })), "m1,m6");
+  ok("respondida a pergunta do modo, ela também vence",
+    ids(S.avisosVencidos(sala, { euId: eu, painelId: "painel", perguntando: false, agora })), "m1,m5,m6");
+  ok("o prazo é de 3 dias", S.AVISO_SOME_EM, 3 * dia);
+
+  const desce = (l) => S.painelPrecisaDescer(l, { euId: eu, painelId: "painel", agora });
+  verdade("painel já é o último: fica", !desce([msg("painel", eu, 9 * dia), msg("m1", eu, 10 * dia)]));
+  verdade("aviso meu depois do painel: desce", desce([msg("m2", eu, 60 * 1000), msg("painel", eu, 9 * dia)]));
+  verdade("alguém escrevendo agora: espera a conversa acabar", !desce([msg("m3", "ana", 2 * 60 * 1000), msg("painel", eu, dia)]));
+  verdade("conversa parada há mais de 10 minutos: desce", desce([msg("m3", "ana", 11 * 60 * 1000), msg("painel", eu, dia)]));
+  verdade("painel soterrado (fora das 50 últimas): desce", desce([msg("m2", eu, dia)]));
+  verdade("sala vazia: nada", !desce([]));
+
+  verdade("descendo, o novo nasce antes de o velho sair", /const velho = descer \? servidor\.msg_config : null;[\s\S]{0,400}canal\.send\([\s\S]{0,600}if \(velho\) await/.test(idx));
+  verdade("a arrumação roda na varredura, depois do painel", /await cartaoDeConfig\(guild, servidor\);\s*await arrumarSalaCyron\(guild, servidor\)\.catch/.test(idx));
+  verdade("só apaga mensagem minha", /m\.author\?\.id !== euId/.test(idx.slice(idx.indexOf("function avisosVencidos"), idx.indexOf("function painelPrecisaDescer"))));
 }
 
 resumiu = true;
