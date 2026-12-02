@@ -184,7 +184,7 @@ function carregar(nomes) {
    varias funcoes que os testes carregam sozinhas; ela fica no escopo de todos. */
 globalThis.AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
 Object.assign(globalThis, carregar(["textoDoBot", "comoTextoDoBot", "ehTextoDoBot", "traducoesDoBot", "MAX_DO_BOT",
-  "guardarDoBot", "traduzirEmbedDoBot", "PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "devolverPecas"]));
+  "guardarDoBot", "traduzirEmbedDoBot", "PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "algarismosComuns", "devolverPecas"]));
 /* O contador de uso de cada funcao tambem: muitas funcoes testadas sozinhas
    chamam contarUso() logo na primeira linha. */
 Object.assign(globalThis, carregar(["USO_DE_FUNCAO", "contarUso"]));
@@ -198,6 +198,10 @@ Object.assign(globalThis, carregar(["rastroPendente", "RASTRO_MAX", "rastrear"])
    usa (o duelo, o herói pego, a inscrição, as carinhas dos botões) sai com a
    reserva de sempre. */
 Object.assign(globalThis, carregar(["EMOJIS_DA_CYRON", "emojiPequeno", "emojiDaCyron", "carinha", "fotoDaCyron"]));
+/* A lista "/" enxuta: o caminho de cada comando no painel aparece na ajuda, no
+   roteiro da IA e no aviso de quem usa um comando que vai sair da lista. */
+Object.assign(globalThis, carregar(["AREAS_DO_HUB", "LIMPEZA_DA_LISTA", "CAMINHO_NO_PAINEL", "FICAM_SO_NA_CONTA", "COMANDOS_APOSENTADOS",
+  "listaLimpa", "comandosAposentados", "caminhoNoPainel", "mencaoDoCyron", "avisoDaListaNova"]));
 /* O que o Discord diz de cada anexo (spoiler, conteúdo sensível): o espelho,
    a imagem traduzida e a leitura do calendário perguntam. */
 Object.assign(globalThis, carregar(["ANEXO_SPOILER", "ANEXO_SENSIVEL", "bitsDoAnexo", "anexoSensivel", "anexoSpoiler", "nomeDaCopia"]));
@@ -366,7 +370,7 @@ function conferirCartao(onde, embed, componentes = []) {
    Toda esta seção nasceu de defeitos reais. */
 {
   const { protegerDoTradutor, devolverPecas } =
-    carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "devolverPecas"]);
+    carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "algarismosComuns", "devolverPecas"]);
   const ida_e_volta = (t, termos = []) => {
     const { marcado, pecas } = protegerDoTradutor(t, termos);
     return devolverPecas(marcado, pecas);
@@ -391,6 +395,21 @@ function conferirCartao(onde, embed, componentes = []) {
     const { marcado, pecas } = protegerDoTradutor("olha o <@123> ali!", []);
     const comoOTradutorDevolve = marcado.replace(/%%(\d+)%%/g, "%% $1 %%");
     ok("tradutor mexeu no espaço do marcador", devolverPecas(comoOTradutorDevolve, pecas), "olha o <@123> ali!");
+  }
+
+  /* O tradutor comeu um % (visto num servidor, 02/12/2026: "Obrigada, meninass
+     @Maelle %1%% @Verna", e a @BadddieeeTee no fim da frase). */
+  {
+    const { marcado, pecas } = protegerDoTradutor("Thank you girls <@1> <@2> <@3>\nI'll fix my gears", []);
+    ok("o caso de verdade: as três marcações voltam no lugar", devolverPecas("Obrigada, meninas %%0%% %1%% %%2%%\nVou arrumar", pecas),
+      "Obrigada, meninas <@1> <@2> <@3>\nVou arrumar");
+    ok("%%1% (o % comido do outro lado)", devolverPecas("oi %%0% e %%1%%", protegerDoTradutor("hi <@7> and <@8>", []).pecas), "oi <@7> e <@8>");
+    ok("%1% (os dois comidos)", devolverPecas("oi %0% e %1%", protegerDoTradutor("hi <@7> and <@8>", []).pecas), "oi <@7> e <@8>");
+    ok("algarismo árabe na etiqueta", devolverPecas("مرحبا %%٠%% و %%١%%", protegerDoTradutor("hi <@7> and <@8>", []).pecas), "مرحبا <@7> و <@8>");
+    ok("％ largo e algarismo largo (chinês, japonês)", devolverPecas("你好 ％％０％％ 和 ％％１％％", protegerDoTradutor("hi <@7> and <@8>", []).pecas), "你好 <@7> 和 <@8>");
+    ok("porcentagem de verdade não vira marcação", devolverPecas("subiu 10% 1% e %%0%%", protegerDoTradutor("went up <@7>", []).pecas), "subiu 10% 1% e <@7>");
+    ok("cada peça volta uma vez só", devolverPecas("%%0%% %0%", protegerDoTradutor("<@7>", []).pecas), "<@7> %0%");
+    verdade("nenhum %%n%% sobra na tela", !/%\s*\d+\s*%/.test(devolverPecas("a %1%% b %%0% c %%2%%", protegerDoTradutor("<@1> <@2> <@3>", []).pecas)));
   }
 
   /* Marcador que o tradutor ENGOLIU nao pode sumir com a mencao de alguem. */
@@ -12909,7 +12928,7 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("a sala de idioma continua nascendo na instalação", /canalPorNomeOuCria\(guild, CANAL_PORTA/.test(instalarTodo));
   verdade("a agenda criada no /evento vira origem das salas de idioma sozinha", /await agendaComoOrigem\(servidor\.id, canal\)/.test(idx));
   verdade("o modo traduzido explica onde nascem agenda e anúncios",
-    /A 📆 agenda nasce no primeiro \/evento/.test(M.cartaoDoModo({ modo: "traducao" }).embeds[0].description));
+    /A 📆 agenda nasce no primeiro evento \(\/cyron → 📅 Eventos\)/.test(M.cartaoDoModo({ modo: "traducao" }).embeds[0].description));
   verdade("ao entrar, pergunta o modo", /if \(modoDe\(servidor\) === "escolher"\) await perguntarModo\(guild, servidor\)/.test(idx));
   verdade("os botões do modo têm rota (depois da checagem de Gerenciar Servidor)",
     idx.indexOf('acao.startsWith("modo:")') > idx.indexOf("podeAdministrar(inter)", idx.indexOf("async function cliquePainel")));
@@ -12978,7 +12997,9 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("e ensina a resposta de quando é texto para traduzir", roteiro.includes(IA.IA_TRADUZIR));
   for (const r of doCliente()) verdade(`o roteiro sabe da função "${r.nome.pt}"`, roteiro.includes(r.nome.pt));
   for (const c of GLOBAIS_DO_CYRON.filter((x) => x.name !== "admin")) {
-    verdade(`o roteiro sabe do comando ${c.name}`, roteiro.includes(c.type === 3 ? `Apps → ${c.name}` : `/${c.name}`));
+    /* Os que saem da lista "/" vão pelo caminho no painel. */
+    const comoAparece = c.type === 3 ? `Apps → ${c.name}` : CAMINHO_NO_PAINEL[c.name] ? caminhoNoPainel(c.name).replace(/^\S+ /, "") : `/${c.name}`;
+    verdade(`o roteiro sabe do comando ${c.name}`, roteiro.includes(comoAparece));
   }
   verdade("o /admin (do dono) fica fora do roteiro", !/\/admin\b/.test(roteiro));
   verdade("os preços são os de verdade", roteiro.includes("R$ 9,90 ou US$ 2 por mês") && roteiro.includes("R$ 19,90 ou US$ 4 por mês"));
@@ -14339,7 +14360,8 @@ function conferirCartao(onde, embed, componentes = []) {
     const CL = await import("./comandos-linguas.js");
     Object.assign(globalThis, { DESCRICOES_DE_FORA: CL.DESCRICOES_DE_FORA, DESCRICOES_DA_AJUDA: CL.DESCRICOES_DA_AJUDA,
       NOMES_DOS_MENUS: CL.NOMES_DOS_MENUS, LOCAIS_DO_DISCORD: CL.LOCAIS_DO_DISCORD });
-    const publicados = [{ name: "duelo", id: "111" }, { name: "xp", id: "222" }, { name: "mylanguage", id: "333" }];
+    const publicados = [{ name: "duelo", id: "111" }, { name: "xp", id: "222" }, { name: "mylanguage", id: "333" },
+      { name: "cyron", id: "444" }, { name: "perfil", id: "555" }];
     globalThis.client = { application: { commands: { cache: { find: (f) => publicados.find(f) } } } };
     globalThis.traduzirEmbed = async (e) => e;
     globalThis.traduzirLinha = async (l) => l;
@@ -14363,8 +14385,12 @@ function conferirCartao(onde, embed, componentes = []) {
     ok("descrição em japonês para quem usa japonês", A.descricaoNaLingua("colecao", "ja"), CL.DESCRICOES_DOS_COMANDOS.colecao.ja);
     ok("zh-CN lê o chinês", A.linguaDaTabela("zh-CN"), "zh");
     ok("árabe (sem linha na tabela) lê em inglês", A.descricaoNaLingua("duelo", "ar"), CL.DESCRICOES_DOS_COMANDOS.duelo.en);
-    ok("o comando com id vira menção clicável", A.chamadaDoComando("duelo", "pt"), "</duelo:111>");
-    ok("com subcomando não dá para mencionar: fica o nome", A.chamadaDoComando("xp", "pt"), "`/xp`");
+    ok("o comando com id vira menção clicável", A.chamadaDoComando("perfil", "pt"), "</perfil:555>");
+    ok("o que sai da lista \"/\" aparece pelo caminho no painel", A.chamadaDoComando("duelo", "pt"), "</cyron:444> → 🎮 Diversão → Duelo");
+    ok("e o caminho vem na língua da pessoa", A.chamadaDoComando("xp", "en", (x) => ({ Perfil: "Profile", "XP de alguém": "Someone's XP" })[x] || x),
+      "</cyron:444> → 👑 Profile → Someone's XP");
+    verdade("abraço, beijo, tapa e cafuné: uma linha só na ajuda (o mesmo botão)",
+      A.linhasDaAjuda("diversao", false, "pt").filter((l) => l.includes("→ Carinho")).length === 1);
     ok("menu de botão direito: Apps → o nome na língua", A.chamadaDoComando("Criar evento", "en"), "**Apps → Create event**");
 
     const doMembro = A.linhasDaAjuda("ferramentas", false, "pt").join("\n");
@@ -14383,7 +14409,7 @@ function conferirCartao(onde, embed, componentes = []) {
       }
     }
     const diversao = await A.telaDoHelp("diversao", { souAdmin: false, idioma: "pt", motor: null });
-    verdade("a página de diversão lista o duelo, clicável, com a descrição", diversao.embeds[0].description.includes("</duelo:111> — Duelo de personagens"));
+    verdade("a página de diversão lista o duelo, clicável, com a descrição", diversao.embeds[0].description.includes("</cyron:444> → 🎮 Diversão → Duelo — Duelo de personagens"));
     verdade("só a primeira página traz o menu de idioma", (await A.telaDoHelp("inicio", { souAdmin: false, idioma: "pt", motor: null })).components.length === 2 &&
       diversao.components.length === 1);
   } finally {
@@ -14612,7 +14638,7 @@ function conferirCartao(onde, embed, componentes = []) {
     devolverPecas: globalThis.devolverPecas };
   try {
     /* As de verdade: um teste lá de cima deixou as duas trocadas por mentira. */
-    Object.assign(globalThis, carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "devolverPecas"]));
+    Object.assign(globalThis, carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "algarismosComuns", "devolverPecas"]));
     const pedidos = [];
     let perde = false;
     globalThis.traduzirComCache = async (t) => {
@@ -17504,7 +17530,7 @@ function conferirCartao(onde, embed, componentes = []) {
       HEROIS: H.HEROIS,
       traduzirComCache: async (txt) => { mandado = txt; return txt.replace(/rally/gi, "Kundgebung").replace(/Chenko/g, "Tschenko").replace(/\/evento/g, "/veranstaltung").replace(/coloque/g, "setze"); },
     });
-    const { textoDoJogo } = carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "devolverPecas",
+    const { textoDoJogo } = carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "algarismosComuns", "devolverPecas",
       "TERMOS_DO_JOGO_NA_TRADUCAO", "textoDoJogo"]);
     const saiu = await textoDoJogo("Para entrar no rally, coloque Chenko na frente. Crie o evento com /evento.", "de");
     verdade("o tradutor não vê 'rally', nome de herói nem /evento", !/rally|Chenko|\/evento/.test(mandado));
@@ -19056,7 +19082,8 @@ process.on("exit", () => {
 /* ====== O PAINEL ÚNICO /cyron (01/12/2026) ====== */
 {
   const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
-  const H = carregar(["COMPONENTES_V2", "AREAS_DO_HUB", "ATALHOS_DO_HUB", "botaoDoHub", "telaInicialDoHub", "telaDaAreaDoHub", "comoComando"]);
+  const H = carregar(["COMPONENTES_V2", "AREAS_DO_HUB", "ATALHOS_DO_HUB", "botaoDoHub", "telaInicialDoHub", "telaDaAreaDoHub", "comoComando",
+    "INTERACOES", "LISTA_DE_PERSONAGENS", "FORMULARIOS_DO_HUB", "COMANDOS_SO_DE_ADM"]);
   const t = (x) => x;
   const contar = (c) => (Array.isArray(c) ? c.reduce((n, x) => n + contar(x), 0) : c && typeof c === "object"
     ? 1 + contar(c.components || []) + (c.accessory ? contar(c.accessory) : 0) : 0);
@@ -19091,7 +19118,14 @@ process.on("exit", () => {
   passou++;
   const comandos = new Set([...idx.matchAll(/COMANDOS_DE_TODOS = new Set\(\[([^\]]+)\]/g)].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1])));
   const acoes = H.AREAS_DO_HUB.flatMap((a) => a.itens.map((i) => i[4])).concat(H.ATALHOS_DO_HUB.map((a) => a[2])).filter((x) => x.startsWith("c:") || x.startsWith("f:"));
-  verdade("cada botão chama um comando que existe", acoes.every((x) => comandos.has(x.slice(2))));
+  /* Formulário roda o comando dele (o "comando" do formulário, ou cada carinho). */
+  const doBotao = (x) => {
+    if (x.startsWith("c:")) return [x.slice(2)];
+    const f = H.FORMULARIOS_DO_HUB[x.slice(2)];
+    if (!f) return [null];
+    return f.comandoDe ? Object.keys(H.INTERACOES) : [f.comando || x.slice(2)];
+  };
+  verdade("cada botão chama um comando que existe", acoes.every((x) => doBotao(x).every((n) => comandos.has(n))));
   const sombra = H.comoComando({ id: "1", user: { id: "u" } }, "evento", { "o-que": "Urso" });
   ok("comando emprestado: nome e opções do formulário", [sombra.commandName, sombra.options.getString("o-que"), String(sombra.options.getString("quando"))].join("|"), "evento|Urso|null");
   verdade("e se passa por comando de barra", sombra.isChatInputCommand() && !sombra.isMessageContextMenuCommand());
@@ -19125,6 +19159,162 @@ process.on("exit", () => {
   verdade("a foto nova existe e cabe no limite do Discord (10 MB)", existsSync(`${aqui}/img/avatar.png`) && statSync(`${aqui}/img/avatar.png`).size < 10 * 1024 * 1024);
   verdade("a troca acontece uma vez só, pela versão guardada", /foto_versao/.test(idx) && /guardados\.falhou \|\| String\(guardados\.foto_versao/.test(idx));
   verdade("e roda quando o bot liga", /trocarFotoDaCyron\(\)\.catch/.test(idx));
+}
+
+/* ====== A LISTA "/" ENXUTA: TUDO NO PAINEL (02/12/2026) ======
+ *
+ * Na lista "/" ficam o /cyron, o /perfil e o /admin. Os outros saem em
+ * LIMPEZA_DA_LISTA, e antes disso cada um ganha botão ou formulário no painel:
+ * nenhum comando pode sair sem ter onde morar. */
+{
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  const { HEROIS: HE } = await import("./herois.js");
+  const { FIGURINHAS: FI } = await import("./figurinhas.js");
+  const antes = { HEROIS: globalThis.HEROIS, FIGURINHAS: globalThis.FIGURINHAS };
+  Object.assign(globalThis, { HEROIS: HE, FIGURINHAS: FI });
+  try {
+    const L = carregar(["COMPONENTES_V2", "ATALHOS_DO_HUB", "botaoDoHub", "COMANDOS_SO_DE_ADM", "INTERACOES", "RARIDADES", "SUPORTE_HORAS",
+      "LISTA_DE_PERSONAGENS", "FORMULARIOS_DO_HUB", "escolhasDoHub", "telaDeEscolher", "campoDoFormulario", "telaDoFormulario",
+      "valoresDoFormulario", "valorDoBotao", "telaDoAcessoDoSuporte", "telaDaAreaDoHub", "comoComando"]);
+    const t = (x) => x;
+
+    /* nenhum comando sai sem caminho no painel */
+    const ficam = new Set(["cyron", "perfil", "admin"]);
+    for (const c of GLOBAIS_DO_CYRON.filter((d) => d.type !== 3 && !ficam.has(d.name))) {
+      verdade(`/${c.name} tem caminho no painel antes de sair da lista`, !!CAMINHO_NO_PAINEL[c.name]);
+    }
+    verdade("o /mylanguage também (é publicado fora da lista)", !!CAMINHO_NO_PAINEL.mylanguage);
+    for (const [nome, [area, item]] of Object.entries(CAMINHO_NO_PAINEL)) {
+      const a = AREAS_DO_HUB.find((x) => x.id === area);
+      verdade(`o caminho do /${nome} leva a um botão que existe (${area} → ${item})`, !!a && a.itens.some((i) => i[1] === item));
+    }
+    ok("o caminho aparece como no painel", caminhoNoPainel("equipar"), "🎮 Diversão → Duelo → Habilidades");
+
+    /* a data */
+    const dia = Date.parse(LIMPEZA_DA_LISTA);
+    verdade("a limpeza é no dia 31/12, ao meio-dia UTC (a mesma data em quase todo fuso)", LIMPEZA_DA_LISTA === "2026-12-31T12:00:00Z");
+    verdade("antes da data, só a arena está aposentada", [...comandosAposentados(dia - 1)].join(",") === "arena");
+    const depois = comandosAposentados(dia);
+    verdade("na data, saem os que têm caminho no painel", ["duelo", "evento", "help", "niveis", "xp", "suporte", "abraco"].every((n) => depois.has(n)));
+    verdade("o /cyron, o /perfil e o /admin ficam", !["cyron", "perfil", "admin"].some((n) => depois.has(n)));
+    verdade("o /mylanguage e o /figurinha não são apagados: ficam só na conta", !depois.has("mylanguage") && !depois.has("figurinha"));
+    verdade("a lista limpa vale a partir da data", !listaLimpa(dia - 1) && listaLimpa(dia));
+
+    /* quem publica respeita a lista */
+    verdade("garantirComandosGlobais apaga os aposentados e não republica eles",
+      /const sair = comandosAposentados\(\);/.test(idx) && /if \(sair\.has\(def\.name\)\) continue;/.test(idx));
+    verdade("depois da limpeza, /mylanguage e /figurinha ficam só na conta (tipo 1)",
+      /const tipos = soConta \? \[1\] : TIPOS_NA_CONTA;/.test(idx));
+    verdade("no dia, a lista se limpa sem esperar a próxima partida", /garantirComandosGlobais\(true\)\.then\(\(\) => comandosNaConta\(\)\)/.test(idx));
+
+    /* o aviso */
+    const aviso = avisoDaListaNova("duelo", "Este comando sai da lista \"/\" em", "Tudo continua no painel:", t, "</cyron:9>");
+    verdade("o aviso diz a data no fuso de quem lê e o caminho", aviso.includes(`<t:${Math.floor(dia / 1000)}:D>`) && aviso.endsWith("</cyron:9> → 🎮 Diversão → Duelo"));
+    verdade("o aviso sai depois que o comando respondeu, e só do comando de verdade",
+      /const feito = await comandoDeInteracao\(inter\);\s*if \(inter\.isChatInputCommand\(\)\) avisarDaListaNova\(inter\)\.catch/.test(idx));
+    verdade("uma vez por dia por pessoa, e nunca antes da resposta",
+      /avisadosDaLista\.get\(inter\.user\.id\) === dia\) return;/.test(idx) && /if \(!inter\.replied && !inter\.deferred\) return;/.test(idx));
+
+    /* os formulários */
+    for (const [qual, f] of Object.entries(L.FORMULARIOS_DO_HUB)) {
+      const tela = L.telaDoFormulario(t, qual);
+      const ids = tela.components.map((c) => c.component.custom_id);
+      verdade(`formulário ${qual}: até 5 campos, todos com rótulo, ids únicos`, tela.components.length >= 1 && tela.components.length <= 5 &&
+        tela.components.every((c) => c.type === 18 && c.label.length <= 45) && new Set(ids).size === ids.length && tela.title.length <= 45);
+      verdade(`formulário ${qual}: listas com até 25 opções`, tela.components.every((c) => c.component.type !== 3 || (c.component.options.length >= 1 && c.component.options.length <= 25)));
+    }
+    const presente = L.telaDoFormulario(t, "presente").components;
+    ok("dar uma carta: pessoa, herói e raridade", presente.map((c) => c.component.type).join(","), "5,3,3");
+    verdade("campo opcional pode ficar vazio", presente[2].component.required === false && presente[2].component.min_values === 0);
+    ok("as raridades vêm de RARIDADES", presente[2].component.options.map((o) => o.value).join(","), "1,2,3");
+
+    /* o que o formulário trouxe */
+    const lista = (...v) => ({ first: () => v[0] });
+    const campos = (m) => ({ fields: {
+      getTextInputValue: (id) => { if (!(id in m)) throw new Error("sem"); return m[id]; },
+      getStringSelectValues: (id) => { if (!(id in m)) throw new Error("sem"); return m[id]; },
+      getSelectedUsers: (id) => (id in m ? lista(m[id]) : null),
+      getSelectedRoles: (id) => (id in m ? lista(m[id]) : null),
+      getSelectedChannels: (id) => (id in m ? lista(m[id]) : null) },
+      guild: { roles: { cache: new Map([["r1", { id: "r1", nome: "do cache" }]]) }, channels: { cache: new Map() } } });
+    const ana = { id: "111", username: "ana" };
+    const p1 = L.valoresDoFormulario(campos({ membro: ana, personagem: ["napoleao"], raridade: ["3"] }), L.FORMULARIOS_DO_HUB.presente);
+    ok("presente: a pessoa vai como id, a raridade como número", JSON.stringify(p1.valores), JSON.stringify({ membro: "111", personagem: "napoleao", raridade: 3 }));
+    verdade("e a pessoa inteira fica guardada para o getUser", p1.usuarios.membro === ana);
+    const x1 = L.valoresDoFormulario(campos({ acao: ["tirar"], membro: ana, quantidade: "1.500" }), L.FORMULARIOS_DO_HUB.xp);
+    ok("XP: vira o subcomando, com a quantidade em número", [x1.valores.__sub, x1.valores.quantidade].join("|"), "tirar|1500");
+    ok("carinho: roda o comando da ação escolhida", L.FORMULARIOS_DO_HUB.carinho.comandoDe({ acao: "cafune" }), "cafune");
+    ok("carinho: ação que não existe não roda nada", L.FORMULARIOS_DO_HUB.carinho.comandoDe({ acao: "soco" }), null);
+    const n1 = L.valoresDoFormulario(campos({ nivel: "nível 12", cargo: { id: "r1" } }), L.FORMULARIOS_DO_HUB["nivel-cargo"]);
+    verdade("cargo por nível: o número do nível, o cargo do cache e a tela se atualiza no lugar",
+      n1.valores.nivel === 12 && n1.valores.cargo?.nome === "do cache" && n1.valores.__noLugar === true);
+    const v1 = L.valoresDoFormulario(campos({ quando: "", "o-que": "Urso" }), L.FORMULARIOS_DO_HUB.evento);
+    verdade("campo vazio fica de fora (o /evento abre o painel de data)", !("quando" in v1.valores) && v1.valores["o-que"] === "Urso");
+    ok("um-só vira sim/não", String(L.valoresDoFormulario(campos({ "um-so": ["sim"] }), L.FORMULARIOS_DO_HUB.cargos).valores["um-so"]), "true");
+
+    /* cada formulário roda um comando que existe */
+    const comandos = new Set([...idx.matchAll(/COMANDOS_DE_TODOS = new Set\(\[([^\]]+)\]/g)].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1])));
+    for (const [qual, f] of Object.entries(L.FORMULARIOS_DO_HUB)) {
+      const nomes = f.comandoDe ? Object.keys(L.INTERACOES) : [f.comando || qual];
+      verdade(`formulário ${qual} roda um comando de verdade`, nomes.every((n) => comandos.has(n)));
+    }
+    verdade("formulário de administração confere o cargo", ["evento", "sorteio", "xp", "cargos", "nivel-cargo"].every((q) => L.FORMULARIOS_DO_HUB[q].adm) &&
+      !L.FORMULARIOS_DO_HUB.presente.adm && !L.FORMULARIOS_DO_HUB.carinho.adm && !L.FORMULARIOS_DO_HUB.desafio.adm);
+    verdade("pelo painel, os comandos de administração são conferidos por mim",
+      ["evento", "sorteio", "niveis", "xp", "boas-vindas", "cargos", "moderacao"].every((n) => L.COMANDOS_SO_DE_ADM.has(n)));
+
+    /* as listas de escolher */
+    const herois = L.telaDeEscolher(t, "heroi");
+    ok("heróis: todos, em listas de até 25", herois.components.map((r) => r.components[0].options.length).join(","), `25,${HE.length - 25}`);
+    const figs = L.telaDeEscolher(t, "figurinha");
+    ok("figurinhas: todas as 48", figs.components.reduce((n, r) => n + r.components[0].options.length, 0), FI.length);
+    const ids = [...herois.components, ...figs.components].map((r) => r.components[0].custom_id);
+    verdade("cada lista com o seu id (o Discord recusa repetido)", new Set(ids).size === ids.length && ids.every((i) => i.length <= 100));
+    const codex = L.telaDeEscolher(t, "codex");
+    verdade("códex: os personagens e o botão do álbum", codex.components[0].components[0].options.length === PERSONAGENS.length &&
+      codex.components[1].components[0].custom_id === "hub:c:codex");
+    verdade("o valor escolhido é um que o comando acha", herois.components[0].components[0].options.every((o) => HE.some((h) => h.name === o.value)) &&
+      figs.components.flatMap((r) => r.components[0].options).every((o) => FI.some((f) => f.id === o.value)));
+    ok("lista que não existe não abre nada", L.telaDeEscolher(t, "nada"), null);
+
+    /* comando emprestado */
+    const pessoa = { id: "111" };
+    const s1 = L.comoComando({ client: { users: { cache: new Map() } } }, "xp", { __sub: "dar", __noLugar: true, membro: "111", quantidade: 5 }, { membro: pessoa });
+    verdade("o subcomando, a pessoa inteira e a tela no lugar chegam ao comando",
+      s1.options.getSubcommand() === "dar" && s1.options.getUser("membro") === pessoa && s1.noLugar === true && s1.options.getInteger("quantidade") === 5);
+    verdade("as chaves do painel não viram opção", s1.options.data.every((o) => !o.name.startsWith("__")));
+    ok("botão de ajuste: t/f viram sim/não", [L.valorDoBotao("t"), L.valorDoBotao("f"), L.valorDoBotao("6"), L.valorDoBotao("x")].join(","), "true,false,6,x");
+
+    /* o acesso do suporte */
+    const adm = L.telaDoAcessoDoSuporte(t, { adm: true, dono: false });
+    const botoesDe = (tela) => tela.components.flatMap((r) => r.components.map((b) => b.custom_id));
+    ok("quem administra libera por 1, 6, 24 ou 72 h", botoesDe(adm).filter((i) => i.startsWith("hub:sup:liberar")).join(","),
+      L.SUPORTE_HORAS.map((h) => `hub:sup:liberar-${h}`).join(","));
+    verdade("e vê até quando vale e o encerrar, mas não o abrir", botoesDe(adm).includes("hub:sup:status") && botoesDe(adm).includes("hub:sup:encerrar") &&
+      !botoesDe(adm).includes("hub:sup:abrir"));
+    verdade("o dono da CYRON (sem administrar) só abre e confere", botoesDe(L.telaDoAcessoDoSuporte(t, { adm: false, dono: true })).join(",") === "hub:sup:abrir,hub:sup:status");
+    const ajuda = AREAS_DO_HUB.find((a) => a.id === "ajuda");
+    const base = { falta: [], semConfig: false, rosto: null, convite: "https://convite", suporte: "https://suporte" };
+    const temSup = (o) => JSON.stringify(L.telaDaAreaDoHub(t, ajuda, { ...base, ...o })).includes("\"hub:sup\"");
+    verdade("o botão do acesso do suporte: para quem administra e para o dono, não para os outros",
+      temSup({ adm: true }) && temSup({ adm: false, dono: true }) && !temSup({ adm: false, dono: false }));
+
+    /* as telas de ajuste que viraram botão */
+    const niveis = idx.slice(idx.indexOf("async function comandoNiveis"), idx.indexOf("async function cliqueNiveis"));
+    verdade("níveis: ligar, cargo por nível, trocar, boost, canal, sala sem XP e dobro por cargo têm botão ou lista",
+      ["hub:b:niveis:ligar:", "hub:f:nivel-cargo", "hub:b:niveis:trocar:", "hub:b:niveis:dobro-boost:", "hub:v:niveis:canal",
+        "hub:v:niveis:sem-xp", "hub:v:niveis:dobro-cargo"].every((x) => niveis.includes(x)));
+    verdade("níveis: mexido pela própria tela, ela se atualiza no lugar", /inter\.noLugar \? inter\.deferUpdate\(\) : inter\.deferReply/.test(niveis));
+    const bv = idx.slice(idx.indexOf("async function comandoBoasVindas"), idx.indexOf("async function cliqueBoasVindas"));
+    verdade("boas-vindas: escolher o canal e desligar por botão", bv.includes("hub:v:boas-vindas:canal") && bv.includes("hub:b:boas-vindas:desligar:t") &&
+      /inter\.noLugar \? inter\.deferUpdate\(\) : inter\.deferReply/.test(bv));
+    verdade("a prévia nova troca a velha em vez de somar anexo", /files: previa\.files \|\| \[\], attachments: \[\]/.test(bv));
+    verdade("o álbum do códex tem a lista de personagens", /custom_id: "hub:v:codex:personagem"/.test(idx));
+    verdade("canal e cargo escolhidos vão inteiros ao comando", /isChannelSelectMenu\?\.\(\)\) valor = inter\.guild\?\.channels\?\.cache\?\.get/.test(idx) &&
+      /isRoleSelectMenu\?\.\(\)\) valor = inter\.guild\?\.roles\?\.cache\?\.get/.test(idx));
+  } finally {
+    Object.assign(globalThis, antes);
+  }
 }
 
 resumiu = true;

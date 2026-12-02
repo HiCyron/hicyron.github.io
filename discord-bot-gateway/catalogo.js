@@ -296,7 +296,7 @@ export const RECURSOS = [
     categoria: "traduzir",
     plano: "ambos",
     nome: { pt: "Motor de tradução, com a sua chave", en: "Your own translation engine" },
-    como: { pt: "Painel /cyron → 🌐", en: "/cyron panel → 🌐" },
+    como: { pt: "/cyron → ⚙️ Configurar → 🌐", en: "/cyron → ⚙️ Configure → 🌐" },
     oque: {
       pt: "DeepL, Azure ou os gratuitos, escolhidos por servidor. Se você tiver a sua própria chave, ela entra no painel e o servidor passa a gastar dela — guardada cifrada, e nunca mostrada de volta na tela.",
       en: "DeepL, Azure or the free ones, chosen per server. If you have your own key it goes in the panel and the server spends from it — stored encrypted, and never shown back on screen.",
@@ -357,8 +357,8 @@ export const RECURSOS = [
     chave: "help",
     categoria: "chegar",
     plano: "gratis",
-    nome: { pt: "/help, a porta que qualquer um acha", en: "/help, the door anyone can find" },
-    como: { pt: "/help", en: "/help" },
+    nome: { pt: "Ajuda, a porta que qualquer um acha", en: "Help, the door anyone can find" },
+    como: { pt: "/cyron → 🛡️ Ajuda", en: "/cyron → 🛡️ Help" },
     oque: {
       pt: "Um menu fechado com os assuntos que de fato perguntam, cada um com resposta escrita. Para perguntar do seu jeito, o privado do bot responde com IA.",
       en: "A closed menu of the questions people actually ask, each with a written answer. To ask in your own words, the bot's DMs answer with AI.",
@@ -381,8 +381,8 @@ export const RECURSOS = [
     chave: "mylanguage",
     categoria: "chegar",
     plano: "gratis",
-    nome: { pt: "/mylanguage", en: "/mylanguage" },
-    como: { pt: "/mylanguage", en: "/mylanguage" },
+    nome: { pt: "Trocar de idioma", en: "Change language" },
+    como: { pt: "/cyron → 🌐 Idioma", en: "/cyron → 🌐 Language" },
     oque: {
       pt: "Trocar de língua a qualquer momento, em qualquer servidor onde o bot esteja, quantas vezes quiser. A escolha é da pessoa e vai com ela.",
       en: "Change language whenever you like, in any server the bot is in, as many times as you like. The choice belongs to the person and travels with them.",
@@ -406,7 +406,7 @@ export const RECURSOS = [
     categoria: "chegar",
     plano: "gratis",
     nome: { pt: "Instalação em cinco cartões", en: "Setup in five cards" },
-    como: { pt: "/help → Como instalar", en: "/help → How to install" },
+    como: { pt: "/cyron → 🛡️ Ajuda → Como instalar", en: "/cyron → 🛡️ Help → How to install" },
     oque: {
       pt: "Cinco passos, e três acontecem sozinhos. Cada cartão tem uma foto do que você deveria estar vendo, e você avança no seu ritmo.",
       en: "Five steps, and three happen by themselves. Each card shows a picture of what you should be looking at, and you move at your own pace.",
@@ -420,7 +420,7 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Eventos na hora de cada um", en: "Events in everyone's own time" },
-    como: { pt: "/evento", en: "/evento" },
+    como: { pt: "/cyron → 📅 Eventos", en: "/cyron → 📅 Events" },
     oque: {
       pt: "Você marca “20:30” uma vez e o Brasil lê 20:30, a Alemanha lê 01:30 e as Filipinas leem 07:30 — cada um no relógio dele. Com GIF, contagem regressiva no cartão, duração livre (30m, 5d, 1h43m27s) e repetição que conta de quando o evento fecha, como o Urso: 30m e de volta 47h depois.",
       en: "You set “20:30” once and Brazil reads 20:30, Germany reads 01:30 and the Philippines read 07:30 — each on their own clock. With a GIF, a live countdown on the card, any duration (30m, 5d, 1h43m27s) and repeats that count from when the event ends, like the Bear: 30m, then back 47h later.",
@@ -432,7 +432,7 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Boas-vindas com foto, em todas as línguas", en: "Welcome card with photo, in every language" },
-    como: { pt: "/boas-vindas #canal", en: "/welcome-card #channel" },
+    como: { pt: "/cyron → ⚙️ Configurar → 👋 Boas-vindas", en: "/cyron → ⚙️ Configure → 👋 Welcome" },
     oque: {
       pt: "Quem entra ganha um cartão com a própria foto, o nome e o número de membro — e o “bem-vindo” vem em todas as línguas do servidor, lado a lado: “Boas-vindas · Добро пожаловать · Welcome”. O fundo é a imagem do próprio servidor, e a mensagem de cima você escreve no ✏️, com {usuario}, {nome}, {servidor} e {numero}. Ligado só quando você escolhe o canal.",
       en: "Whoever joins gets a card with their own photo, name and member number — and the “welcome” comes in every language of the server, side by side: “Boas-vindas · Добро пожаловать · Welcome”. The background is your server's own image, and you write the message on top with ✏️, using {user}, {name}, {server} and {number}. On only when you pick the channel.",
@@ -444,7 +444,7 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Níveis, /perfil e cargos por nível", en: "Levels, /profile and level roles" },
-    como: { pt: "/niveis · /perfil · /top · /xp", en: "/levels · /profile · /top · /xp" },
+    como: { pt: "/cyron → 👑 Perfil · /perfil", en: "/cyron → 👑 Profile · /profile" },
     oque: {
       pt: "Quem conversa ganha XP (uma vez por minuto, e “k” não conta) e quem fica em call também. Sobe de nível e ganha o cargo que você escolheu para cada nível. O /perfil mostra um cartão com a foto, o nível, a língua e a barra de progresso no fundo do próprio servidor; o /top traz o pódio com foto, o ranking de sempre e o da semana, e a guerra de bandeiras: 🇧🇷 contra 🇷🇺 contra 🇺🇸. Você escolhe as salas sem XP, a mensagem de quem sobe, se o cargo novo substitui o anterior, XP em dobro para boost ou cargo, e corrige com /xp. Já vem ligado em servidor novo, e desliga no /niveis quando você quiser. Duelo também dá XP.",
       en: "Whoever chats earns XP (once a minute, and “k” doesn't count), and so does whoever stays in a call. They level up and get the role you picked for each level. /profile shows a card with the photo, level, language and progress bar on your server's own background; /top shows a podium with photos, the all-time and weekly rankings, and the flag war: 🇧🇷 vs 🇷🇺 vs 🇺🇸. You pick the no-XP channels, the level-up message, whether a new role replaces the old one, double XP for boosters or a role, and fix things with /xp. It comes on in new servers, and you turn it off in /levels whenever you want. Duels give XP too.",
@@ -456,7 +456,7 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Sorteios com botão", en: "Giveaways with a button" },
-    como: { pt: "/sorteio prêmio duração", en: "/giveaway prize duration" },
+    como: { pt: "/cyron → 🎮 Diversão → 🎉 Sorteio", en: "/cyron → 🎮 Fun → 🎉 Giveaway" },
     oque: {
       pt: "O prêmio, quanto tempo e quantos ganham. Todo mundo entra tocando em 🎉, em qualquer língua; na hora a CYRON sorteia de forma justa, marca quem ganhou e deixa o 🔁 para sortear de novo.",
       en: "The prize, how long and how many win. Everyone joins by pressing 🎉, in any language; when time's up CYRON draws fairly, pings the winners and leaves 🔁 to draw again.",
@@ -468,7 +468,7 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Cargos por botão", en: "Self-roles with buttons" },
-    como: { pt: "/cargos", en: "/roles" },
+    como: { pt: "/cyron → ⚙️ Configurar → 🎭 Cargos", en: "/cyron → ⚙️ Configure → 🎭 Roles" },
     oque: {
       pt: "Um painel onde cada pessoa pega ou tira um cargo com um toque. Quem administra escolhe até 25 cargos numa lista, e pode deixar um por vez (escolher outro troca). Cargo com poder de moderação nunca entra no painel.",
       en: "A panel where everyone gets or removes a role with one tap. Admins pick up to 25 roles from a list, and can make it one at a time (picking another swaps it). Roles with moderation powers never go on the panel.",
@@ -480,7 +480,7 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Moderação leve e registro", en: "Light moderation and log" },
-    como: { pt: "/moderacao", en: "/moderation" },
+    como: { pt: "/cyron → ⚙️ Configurar → 🛡️ Moderação", en: "/cyron → ⚙️ Configure → 🛡️ Moderation" },
     oque: {
       pt: "Apaga golpe do Nitro grátis e link falso do Discord ou da Steam, e segura a conta invadida que manda a mesma mensagem em vários canais. O registro mostra num canal o que foi apagado ou editado, quem entrou e quem saiu. Quem tem cargo de moderação nunca é moderado.",
       en: "Deletes free-Nitro scams and fake Discord or Steam links, and holds back a hacked account posting the same message in many channels. The log shows in one channel what was deleted or edited, who joined and who left. Members with moderation roles are never moderated.",
@@ -492,7 +492,7 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Abraço, beijo, tapa e cafuné", en: "Hug, kiss, slap and headpat" },
-    como: { pt: "/abraco · /beijo · /tapa · /cafune", en: "/hug · /kiss · /slap · /pat" },
+    como: { pt: "/cyron → 🎮 Diversão → 🤗 Carinho", en: "/cyron → 🎮 Fun → 🤗 Affection" },
     oque: {
       pt: "Um GIF de anime e o nome da ação na língua de quem mandou e na de quem recebeu, lado a lado: “Abraço · Объятие · Hug”. Diversão que atravessa a barreira da língua, sem gastar tradutor.",
       en: "An anime GIF and the action's name in the sender's and the receiver's language, side by side: “Hug · Abraço · Объятие”. Fun that crosses the language barrier, using no translator.",
@@ -504,7 +504,7 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Figurinhas da CYRON", en: "CYRON stickers" },
-    como: { pt: "/figurinha", en: "/sticker" },
+    como: { pt: "/cyron → 🎮 Diversão → 💬 Figurinha", en: "/cyron → 🎮 Fun → 💬 Sticker" },
     oque: {
       pt: "48 figurinhas da própria CYRON: GG, KKKKK, BORA!, THANK YOU!, TRADUZ AÍ!, boa noite e muitas outras. Você procura na sua língua e ela manda no chat. Nas salas traduzidas, a figurinha sai com o seu nome e a sua foto e chega em todas as línguas. Com a CYRON instalada na sua conta, vale em qualquer servidor e no privado.",
       en: "48 stickers of CYRON herself: GG, LOL, LET'S GO!, THANK YOU!, good night and many more. Search in your own language and she sends it to the chat. In translated rooms the sticker goes out with your name and photo and reaches every language. With CYRON installed on your account, it works in any server and in DMs.",
@@ -516,10 +516,10 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Duelo de personagens da história", en: "History characters duel" },
-    como: { pt: "/duelo · /equipar · /codex", en: "/duel · /equip · /codex" },
+    como: { pt: "/cyron → ⚔️ Duelo", en: "/cyron → ⚔️ Duel" },
     oque: {
-      pt: "Alexandre, Napoleão, Cleópatra, Musashi, Zumbi e mais: o /duelo abre um painel só seu, com a ficha de cada herói e as habilidades para equipar; a luta, em turnos numa única mensagem que se edita, vai para o canal: treino contra a CYRON, desafio aberto ou contra alguém. Cada personagem sobe até o nível 10, libera habilidades novas e as páginas do Códex, com curiosidades reais da história. O /codex mostra a ficha de pergaminho do personagem, pronta para mostrar no chat. Quando o chat está animado, a própria CYRON desafia quem estiver por lá (uma vez por dia, e a administração desliga com um toque), e todo duelo também dá XP de nível no servidor.",
-      en: "Alexander, Napoleon, Cleopatra, Musashi, Zumbi and more: /duel opens a private panel with each hero's sheet and the skills to equip; the fight, turn-based in a single self-editing message, goes to the channel: training against CYRON, an open challenge or against someone. Each character levels up to 10, unlocking new skills and Codex pages with real history facts. /codex shows the character's parchment sheet, ready to show off in chat. When the chat is lively, CYRON herself challenges whoever is there (once a day, and admins turn it off with one tap), and every duel also gives server level XP.",
+      pt: "Alexandre, Napoleão, Cleópatra, Musashi, Zumbi e mais: o Duelo abre um painel só seu, com a ficha de cada herói e as habilidades para equipar; a luta, em turnos numa única mensagem que se edita, vai para o canal: treino contra a CYRON, desafio aberto ou contra alguém. Cada personagem sobe até o nível 10, libera habilidades novas e as páginas do Códex, com curiosidades reais da história. O /codex mostra a ficha de pergaminho do personagem, pronta para mostrar no chat. Quando o chat está animado, a própria CYRON desafia quem estiver por lá (uma vez por dia, e a administração desliga com um toque), e todo duelo também dá XP de nível no servidor.",
+      en: "Alexander, Napoleon, Cleopatra, Musashi, Zumbi and more: the Duel opens a private panel with each hero's sheet and the skills to equip; the fight, turn-based in a single self-editing message, goes to the channel: training against CYRON, an open challenge or against someone. Each character levels up to 10, unlocking new skills and Codex pages with real history facts. /codex shows the character's parchment sheet, ready to show off in chat. When the chat is lively, CYRON herself challenges whoever is there (once a day, and admins turn it off with one tap), and every duel also gives server level XP.",
     },
     prova: "function usarHabilidade",
   },
@@ -528,10 +528,10 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Heróis no chat e cartas", en: "Heroes in the chat and cards" },
-    como: { pt: "/colecao · /diario · /presentear", en: "/collection · /daily · /gift" },
+    como: { pt: "/cyron → 🎮 Diversão → 🃏 Cartas", en: "/cyron → 🎮 Fun → 🃏 Cards" },
     oque: {
-      pt: "Com o chat animado, um herói aparece e quem tocar primeiro leva a carta: comum, rara ou lendária. Cada carta vai para a /colecao, dá XP ao herói no Duelo e, com os níveis ligados, sobe o nível da pessoa no servidor. O /diario dá uma carta por dia, com sequência de dias (todo sétimo dia seguido é lendária), e o /presentear passa uma carta para alguém. Tudo bilíngue, sem gastar tradução, e a administração desliga as aparições com um toque.",
-      en: "When the chat is lively, a hero shows up and whoever taps first gets the card: common, rare or legendary. Each card goes to /collection, gives the hero XP in the Duel and, with levels on, raises the person's server level. /daily gives one card a day, with a day streak (every seventh day in a row is legendary), and /gift passes a card to someone. All bilingual, using no translation, and admins turn the appearances off with one tap.",
+      pt: "Com o chat animado, um herói aparece e quem tocar primeiro leva a carta: comum, rara ou lendária. Cada carta vai para a sua coleção, dá XP ao herói no Duelo e, com os níveis ligados, sobe o nível da pessoa no servidor. O /diario dá uma carta por dia, com sequência de dias (todo sétimo dia seguido é lendária), e o /presentear passa uma carta para alguém. Tudo bilíngue, sem gastar tradução, e a administração desliga as aparições com um toque.",
+      en: "When the chat is lively, a hero shows up and whoever taps first gets the card: common, rare or legendary. Each card goes to your collection, gives the hero XP in the Duel and, with levels on, raises the person's server level. /daily gives one card a day, with a day streak (every seventh day in a row is legendary), and /gift passes a card to someone. All bilingual, using no translation, and admins turn the appearances off with one tap.",
     },
     prova: "function talvezAparecerHeroi",
   },
@@ -540,10 +540,10 @@ export const RECURSOS = [
     categoria: "ferramentas",
     plano: "gratis",
     nome: { pt: "Que horas são lá?", en: "What time is it there?" },
-    como: { pt: "/hora · /hora 17:00", en: "/time · /time 17:00" },
+    como: { pt: "/cyron → 📅 Eventos → 🕒 Hora", en: "/cyron → 📅 Events → 🕒 Time" },
     oque: {
-      pt: "O russo avisa “atualização às 17h” e o brasileiro não sabe que é 05h da manhã para ele. O /hora mostra a hora agora em cada país das línguas do servidor — e converte uma hora: “17:00” sai em todos os relógios de uma vez. Quem toca no próprio horário deixa o fuso salvo, sem precisar saber o que é UTC.",
-      en: "The Russian says “update at 17:00” and the Brazilian has no idea that's 5 a.m. for him. /time shows the time right now in every country of the server's languages — and converts a time: “17:00” comes out on every clock at once. Tap your own time and your timezone is saved, no need to know what UTC is.",
+      pt: "O russo avisa “atualização às 17h” e o brasileiro não sabe que é 05h da manhã para ele. O painel mostra a hora agora em cada país das línguas do servidor — e converte uma hora: “17:00” sai em todos os relógios de uma vez. Quem toca no próprio horário deixa o fuso salvo, sem precisar saber o que é UTC.",
+      en: "The Russian says “update at 17:00” and the Brazilian has no idea that's 5 a.m. for him. The panel shows the time right now in every country of the server's languages — and converts a time: “17:00” comes out on every clock at once. Tap your own time and your timezone is saved, no need to know what UTC is.",
     },
     prova: "cartaoDoRelogio",
   },
@@ -602,7 +602,7 @@ export const RECURSOS = [
     categoria: "mandar",
     plano: "gratis",
     nome: { pt: "🧩 Ligar e desligar funções", en: "🧩 Turn features on and off" },
-    como: { pt: "/cyron → 🧩 Funções", en: "/cyron → 🧩 Features" },
+    como: { pt: "/cyron → ⚙️ Configurar → 🧩 Funções", en: "/cyron → ⚙️ Configure → 🧩 Features" },
     oque: {
       pt: "O que o bot faz sozinho no chat, num menu de marcar. Heróis aparecendo, chamada para duelo, lembrete de idioma, tradutor por mensagem, níveis e boas-vindas nas salas: a administração escolhe o que é prioridade; o que as pessoas chamam por comando continua funcionando sempre.",
       en: "What the bot does on its own in the chat, in one checklist. Heroes showing up, duel calls, the language reminder, the per-message translator, levels and room welcomes: admins choose what matters to them; whatever people call by command keeps working.",
@@ -626,7 +626,7 @@ export const RECURSOS = [
     categoria: "mandar",
     plano: "gratis",
     nome: { pt: "Reconstruir os canais", en: "Rebuild the channels" },
-    como: { pt: "Painel /cyron → 🔄", en: "/cyron panel → 🔄" },
+    como: { pt: "/cyron → ⚙️ Configurar → 🔄", en: "/cyron → ⚙️ Configure → 🔄" },
     oque: {
       pt: "Apagou uma sala sem querer, mexeu numa permissão, mudou o nome do canal de origem: um botão refaz o que faltar e conserta o que ficou torto, sem apagar conversa.",
       en: "Deleted a room by accident, changed a permission, renamed a source channel: one button rebuilds what is missing and fixes what drifted, without deleting anyone's conversation.",
@@ -650,7 +650,7 @@ export const RECURSOS = [
     categoria: "mandar",
     plano: "ambos",
     nome: { pt: "Código de ativação", en: "Activation code" },
-    como: { pt: "Painel /cyron → 🎟️", en: "/cyron panel → 🎟️" },
+    como: { pt: "/cyron → ⚙️ Configurar → 🎟️", en: "/cyron → ⚙️ Configure → 🎟️" },
     oque: {
       pt: "Dias de plano pago entregues por código, sem cartão. Serve para teste, para parceria e para quem não pode pagar em real — e resgatar de novo soma dias em vez de recomeçar.",
       en: "Paid days handed over as a code, no card involved. Good for trials, partnerships, and anyone who cannot pay in your currency — and redeeming again adds days instead of starting over.",

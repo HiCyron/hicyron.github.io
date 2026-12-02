@@ -2594,15 +2594,37 @@ function protegerDoTradutor(texto, termos) {
   return { marcado, pecas };
 }
 
+/* Algarismo de outro alfabeto (árabe, persa, largo do chinês) para 0-9: o
+   tradutor troca o "1" da etiqueta pelo da língua de chegada. Pura. */
+function algarismosComuns(texto) {
+  return String(texto).replace(/[٠-٩۰-۹０-９]/g, (c) => {
+    for (const zero of [0x660, 0x6F0, 0xFF10]) {
+      const d = c.charCodeAt(0) - zero;
+      if (d >= 0 && d <= 9) return String(d);
+    }
+    return c;
+  });
+}
+
 function devolverPecas(texto, pecas) {
   if (!pecas.length) return texto;
   const usadas = new Set();
-  let volta = String(texto).replace(/%\s*%\s*(\d+)\s*%\s*%/g, (tudo, n) => {
-    const i = Number(n);
-    if (!pecas[i]) return tudo;
+  const volta1 = (tudo, n) => {
+    const i = Number(algarismosComuns(n));
+    if (!pecas[i] || usadas.has(i)) return tudo;
     usadas.add(i);
     return pecas[i];
-  });
+  };
+  /* A etiqueta inteira (%%1%%), com espaço a mais e o ％ largo do chinês e do japonês. */
+  let volta = String(texto).replace(/[%％]\s*[%％]\s*([0-9٠-٩۰-۹０-９]+)\s*[%％]\s*[%％]/g, volta1);
+  /* A etiqueta mordida: o tradutor comeu um dos %, e "%%1%%" voltou "%1%%"
+     ou "%%1%". Sem isto, o "%1%%" ficava no meio da frase e a pessoa marcada
+     ia parar no fim (visto num servidor: "Obrigada, meninas @Maelle %1%%").
+     Só para peça que ainda não voltou, e só com o % solto (nada de letra ou
+     número colado antes): "subiu 10% 1%" continua sendo porcentagem. */
+  if (usadas.size < pecas.length) {
+    volta = volta.replace(/(?<![\p{L}\p{N}%％])[%％]{1,2}[ \t]?([0-9٠-٩۰-۹０-９]+)[ \t]?[%％]{1,2}(?![%％])/gu, volta1);
+  }
   const perdidas = pecas.filter((_, i) => !usadas.has(i));
   if (perdidas.length) volta = `${volta.trim()} ${perdidas.join(" ")}`;
 
@@ -8030,11 +8052,11 @@ function cartaoDoModo(servidor) {
       title: atual === "escolher" ? "👋 Como vocês querem usar a CYRON aqui?" : "🔀 Modo da CYRON neste servidor",
       description: [
         `**🌐 Servidor traduzido**${atual === "traducao" ? " · _atual_" : ""}`,
-        "Eu crio a sala onde cada pessoa escolhe o idioma. A 📆 agenda nasce no primeiro /evento, e os anúncios " +
+        "Eu crio a sala onde cada pessoa escolhe o idioma. A 📆 agenda nasce no primeiro evento (/cyron → 📅 Eventos), e os anúncios " +
           "saem do canal que você marcar no painel. No plano pago, cada língua ganha a sua ala, com as salas copiadas e traduzidas.",
         "",
         `**🧰 Só as ferramentas**${atual === "ferramentas" ? " · _atual_" : ""}`,
-        "Eu não crio sala nenhuma. Ficam a agenda de eventos (/evento, que cria a 📆 agenda na primeira vez), " +
+        "Eu não crio sala nenhuma. Ficam a agenda de eventos (/cyron → 📅 Eventos, que cria a 📆 agenda na primeira vez), " +
           "a tradução por bandeira e pelo menu **Translate**, e este painel.",
         "",
         atual === "escolher"
@@ -8123,10 +8145,10 @@ async function escolherModo(inter, servidor, modo) {
     await garantirConvites().catch(() => {});
     await sincronizarAgora(inter.guild);
     return inter.editReply("🌐 **Servidor traduzido.** Criei a sala de idioma: agora é cada pessoa escolher a língua dela " +
-      "na 🌐-idioma-language. A 📆 agenda nasce no primeiro **/evento**, e os anúncios saem do canal que você marcar " +
+      "na 🌐-idioma-language. A 📆 agenda nasce no primeiro evento (**/cyron → 📅 Eventos**), e os anúncios saem do canal que você marcar " +
       "em **Canais que eu traduzo**, no painel.");
   }
-  return inter.editReply("🧰 **Só as ferramentas.** Não vou criar sala nenhuma. Use **/evento** para a agenda " +
+  return inter.editReply("🧰 **Só as ferramentas.** Não vou criar sala nenhuma. Use **/cyron → 📅 Eventos** para a agenda " +
     "(a 📆 agenda nasce no primeiro evento), e a tradução por bandeira e pelo **Translate** já funcionam.");
 }
 
@@ -10741,7 +10763,7 @@ async function confirmarEvento(inter, p, idioma) {
     !inter.guild.members.me?.permissions?.has(PermissionFlagsBits.MentionEveryone);
   const [feito, mudar, mudo] = await nalingua(idioma, inter.guildId,
     existente ? "Evento atualizado na 📆 agenda." : "Evento criado na 📆 agenda.",
-    "Para mudar, use /evento de novo com o mesmo nome.",
+    "Para mudar, crie de novo com o mesmo nome (/cyron → 📅 Eventos).",
     cargoMudo ? "Esse cargo não está como mencionável, e eu não tenho permissão de marcar todos. " +
       "Ligue \"Permitir que qualquer um mencione este cargo\" nas configurações do cargo." : "");
   const s = Math.floor(p.quando / 1000);
@@ -11414,7 +11436,7 @@ async function cliqueRascunho(inter) {
   const p = PROPOSTAS_DE_EVENTO.get(token);
   const idioma = await linguaDe(inter);
   if (!p || p.expira < Date.now()) {
-    const [t] = await nalingua(idioma, inter.guildId, "Esse rascunho expirou. Comece de novo pelo /evento ou por Apps → Criar evento.");
+    const [t] = await nalingua(idioma, inter.guildId, "Esse rascunho expirou. Comece de novo pelo /cyron → 📅 Eventos ou por Apps → Criar evento.");
     return inter.reply({ flags: 64, content: `⌛ ${t}` });
   }
   if (p.userId !== inter.user.id || !inter.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
@@ -12292,7 +12314,8 @@ async function receberQuemJaTemIdioma(member) {
 /* /boas-vindas #canal liga (e mostra na hora o cartao de quem pediu);
    /boas-vindas desligar:true desliga; sem nada, diz como esta'. */
 async function comandoBoasVindas(inter) {
-  await inter.deferReply({ flags: 64 });
+  /* Mexido pela própria tela (a lista de canal, o Desligar): ela se atualiza no lugar. */
+  await (inter.noLugar ? inter.deferUpdate() : inter.deferReply({ flags: 64 }));
   const idioma = await linguaDe(inter);
   const servidor = await servidorDoGuild(inter.guildId);
   if (!servidor) return inter.editReply({ content: (await nalingua(idioma, inter.guildId, "Ainda não terminei de me instalar aqui."))[0] });
@@ -12302,8 +12325,8 @@ async function comandoBoasVindas(inter) {
   if (desligar) {
     await sbPatch(`cyron_servidor?id=eq.${servidor.id}`, { boas_vindas_canal: null });
     cacheServidor.delete(inter.guildId);
-    const [t] = await nalingua(idioma, inter.guildId, "Boas-vindas com imagem desligadas.");
-    return inter.editReply({ content: `👋 ${t}` });
+    const [t, ligar] = await nalingua(idioma, inter.guildId, "Boas-vindas com imagem desligadas.", "Para ligar de novo, escolha o canal");
+    return inter.editReply({ content: `👋 ${t}`, files: [], attachments: [], components: [listaDoCanalDasBoasVindas(ligar)] });
   }
   let alvo = servidor.boas_vindas_canal;
   if (canal) {
@@ -12320,9 +12343,12 @@ async function comandoBoasVindas(inter) {
   }
   const [ligado, desligadoTxt, exemplo] = await nalingua(idioma, inter.guildId,
     "Ligado. Quem entrar ganha este cartão em",
-    "Desligado. Para ligar: /boas-vindas e escolha o canal.",
+    "Desligado. Para ligar, escolha o canal aqui embaixo.",
     "Assim fica, com a sua foto:");
-  if (!alvo) return inter.editReply({ content: `👋 ${desligadoTxt}` });
+  if (!alvo) {
+    const [onde] = await nalingua(idioma, inter.guildId, "Onde o cartão aparece");
+    return inter.editReply({ content: `👋 ${desligadoTxt}`, components: [listaDoCanalDasBoasVindas(onde)] });
+  }
   return inter.editReply(await previaDeBoasVindas(inter, idioma, alvo, servidor.boas_vindas_texto, `✅ ${ligado} <#${alvo}>.\n${exemplo}`));
 }
 
@@ -12330,15 +12356,22 @@ async function comandoBoasVindas(inter) {
    depois de salvar o texto. */
 async function previaDeBoasVindas(inter, idioma, alvo, modelo, cabeca) {
   const previa = await mensagemDeBoasVindas(inter.member, await linguasDoRelogio(inter.guildId), modelo);
-  const [editar, padrao] = await nalingua(idioma, inter.guildId, "Editar mensagem", "Voltar ao padrão");
+  const [editar, padrao, desligar, trocar] = await nalingua(idioma, inter.guildId, "Editar mensagem", "Voltar ao padrão", "Desligar", "Trocar o canal");
   return {
     content: `${cabeca}\n\n${previa.content}`.slice(0, 2000),
-    files: previa.files || [], allowedMentions: { parse: [] },
+    /* attachments vazio: atualizada no lugar, a prévia nova troca a velha em vez de somar. */
+    files: previa.files || [], attachments: [], allowedMentions: { parse: [] },
     components: [{ type: 1, components: [
       { type: 2, custom_id: "bv:editar", style: 1, emoji: { name: "✏️" }, label: editar.slice(0, 80) },
       ...(modelo ? [{ type: 2, custom_id: "bv:padrao", style: 2, emoji: { name: "↩️" }, label: padrao.slice(0, 80) }] : []),
-    ] }],
+      { type: 2, custom_id: "hub:b:boas-vindas:desligar:t", style: 4, emoji: { name: "⏸️" }, label: desligar.slice(0, 80) },
+    ] }, listaDoCanalDasBoasVindas(trocar)],
   };
+}
+
+/* A lista de canal das boas-vindas (o que o /boas-vindas canal: fazia). Pura. */
+function listaDoCanalDasBoasVindas(texto) {
+  return { type: 1, components: [{ type: 8, custom_id: "hub:v:boas-vindas:canal", channel_types: [0, 5], placeholder: `📍 ${texto}`.slice(0, 150) }] };
 }
 
 /* ✏️ abre a janela com o texto atual; ↩️ volta ao padrao. So' quem
@@ -12843,7 +12876,7 @@ async function comandoPerfil(inter) {
   const liberado = await estudioLiberadoEm(inter.guild);
   const feito = await perfilDe(inter.guild, alvo, servidor, idioma, liberado);
   if (feito.desligado) {
-    const [t] = await nalingua(idioma, inter.guildId, "Os níveis estão desligados neste servidor. Quem administra liga com /niveis.");
+    const [t] = await nalingua(idioma, inter.guildId, "Os níveis estão desligados neste servidor. Quem administra liga no /cyron → 👑 Perfil → Níveis.");
     return inter.editReply({ content: `📊 ${t}` });
   }
   /* 🎨 e 🗳️ embaixo de todo perfil: quem vê o perfil enfeitado de alguém
@@ -13663,7 +13696,7 @@ async function comandoTop(inter) {
   const idioma = await linguaDe(inter);
   const servidor = await servidorDoGuild(inter.guildId);
   if (!servidor?.niveis_ligado) {
-    const [t] = await nalingua(idioma, inter.guildId, "Os níveis estão desligados neste servidor. Quem administra liga com /niveis.");
+    const [t] = await nalingua(idioma, inter.guildId, "Os níveis estão desligados neste servidor. Quem administra liga no /cyron → 👑 Perfil → Níveis.");
     return inter.editReply({ content: `🏆 ${t}` });
   }
   await descarregarXp().catch(() => {});
@@ -13690,7 +13723,8 @@ async function comandoTop(inter) {
 
 /* /niveis: ligar, onde anunciar, e o cargo de cada nivel. Uma tela so'. */
 async function comandoNiveis(inter) {
-  await inter.deferReply({ flags: 64 });
+  /* Mexido pela própria tela (as listas e os botões dela): ela se atualiza no lugar. */
+  await (inter.noLugar ? inter.deferUpdate() : inter.deferReply({ flags: 64 }));
   const idioma = await linguaDe(inter);
   const servidor = await servidorDoGuild(inter.guildId);
   if (!servidor) return inter.editReply({ content: (await nalingua(idioma, inter.guildId, "Ainda não terminei de me instalar aqui."))[0] });
@@ -13740,14 +13774,29 @@ async function comandoNiveis(inter) {
   const [ligadoT, desligadoT, ondeT, mesmoT, cargosT, nenhumT, comoT, avisoT, semT, comoSemT] = await nalingua(idioma, inter.guildId,
     "Níveis ligados", "Níveis desligados", "Anúncio de nível em", "no mesmo canal da mensagem",
     "Cargos por nível", "nenhum ainda",
-    "Para dar um cargo num nível: /niveis nivel:5 cargo:@Cargo. Para tirar: /niveis nivel:5 (sem cargo).", aviso,
-    "Salas sem XP", "Escolher a mesma sala de novo em sem-xp tira ela da lista. Quem fica em call (com mais alguém) também ganha XP.");
+    "Para dar um cargo num nível, toque em Cargo por nível. Para tirar, escolha o nível e deixe o cargo vazio.", aviso,
+    "Salas sem XP", "Escolher a mesma sala de novo em Sala sem XP tira ela da lista. Quem fica em call (com mais alguém) também ganha XP.");
   const semLista = [...salasSemXp(atual)];
-  const [trocaT, acumulaT, dobroT, ninguemT, msgT, editarT, padraoT] = await nalingua(idioma, inter.guildId,
+  const [trocaT, acumulaT, dobroT, ninguemT, msgT, editarT, padraoT, ligarT, desligarT, cargoNivelT, acumularT, substituirT,
+    boostSimT, boostNaoT, ondeAnunciarT, salaSemXpT, dobroCargoT] = await nalingua(idioma, inter.guildId,
     "Ao subir, o cargo novo substitui o anterior", "Os cargos de nível se acumulam", "XP em dobro", "ninguém",
-    "Mensagem de nível", "Editar mensagem de nível", "Voltar ao padrão");
+    "Mensagem de nível", "Editar mensagem de nível", "Voltar ao padrão", "Ligar os níveis", "Desligar",
+    "Cargo por nível", "Acumular cargos", "Cargo novo substitui", "Dobro para boost", "Sem dobro para boost",
+    "Onde anunciar quem sobe de nível", "Sala sem XP (escolher de novo tira)", "XP em dobro para um cargo (de novo tira)");
   const dobro = [atual.niveis_dobro_boost ? "🚀 Boost" : "", atual.niveis_dobro_cargo ? `<@&${atual.niveis_dobro_cargo}>` : ""].filter(Boolean);
-  return inter.editReply({ components: [{ type: 1, components: [
+  /* Tudo o que o /niveis fazia por opção, aqui por botão e lista. */
+  const botao = (id, emoji, rotulo, estilo = 2) => ({ type: 2, custom_id: id, style: estilo, emoji: { name: emoji }, label: rotulo.slice(0, 80) });
+  return inter.editReply({ components: [
+    { type: 1, components: [
+      atual.niveis_ligado ? botao("hub:b:niveis:ligar:f", "⏸️", desligarT, 4) : botao("hub:b:niveis:ligar:t", "▶️", ligarT, 3),
+      botao("hub:f:nivel-cargo", "🎖️", cargoNivelT, 1),
+      atual.niveis_trocar ? botao("hub:b:niveis:trocar:f", "➕", acumularT) : botao("hub:b:niveis:trocar:t", "🔁", substituirT),
+      atual.niveis_dobro_boost ? botao("hub:b:niveis:dobro-boost:f", "🚀", boostNaoT) : botao("hub:b:niveis:dobro-boost:t", "🚀", boostSimT),
+    ] },
+    { type: 1, components: [{ type: 8, custom_id: "hub:v:niveis:canal", channel_types: [0, 5], placeholder: `📣 ${ondeAnunciarT}`.slice(0, 150) }] },
+    { type: 1, components: [{ type: 8, custom_id: "hub:v:niveis:sem-xp", channel_types: [0, 2, 4, 5, 13, 15], placeholder: `🔇 ${salaSemXpT}`.slice(0, 150) }] },
+    { type: 1, components: [{ type: 6, custom_id: "hub:v:niveis:dobro-cargo", placeholder: `⚡ ${dobroCargoT}`.slice(0, 150) }] },
+    { type: 1, components: [
       { type: 2, custom_id: "nv:editar", style: 1, emoji: { name: "✏️" }, label: editarT.slice(0, 80) },
       ...(atual.niveis_texto ? [{ type: 2, custom_id: "nv:padrao", style: 2, emoji: { name: "↩️" }, label: padraoT.slice(0, 80) }] : []),
     ] }],
@@ -13804,7 +13853,7 @@ async function comandoXp(inter) {
   const idioma = await linguaDe(inter);
   const servidor = await servidorDoGuild(inter.guildId);
   if (!servidor?.niveis_ligado) {
-    const [t] = await nalingua(idioma, inter.guildId, "Os níveis estão desligados neste servidor. Ligue com /niveis.");
+    const [t] = await nalingua(idioma, inter.guildId, "Os níveis estão desligados neste servidor. Ligue no /cyron → 👑 Perfil → Níveis.");
     return inter.editReply({ content: `📊 ${t}` });
   }
   const sub = inter.options.getSubcommand();
@@ -14545,7 +14594,7 @@ const CANAL_DE_TESTES = "🧪-testes";
    exemplo -- uma vez por versão. A 3 é o Urso. */
 const AMOSTRA_VERSAO = "3";
 const AMOSTRA_TEXTO = "🧪 **Teste: 🐻 Urso + dicas de heróis**\n" +
-  "Digite `/urso` aqui no painel para ver a ficha. Nos servidores, o aviso de \"o Urso começa em X min\" ganha o botão " +
+  "Abra /cyron → 📅 Eventos → Ficha do Urso para ver a ficha. Nos servidores, o aviso de \"o Urso começa em X min\" ganha o botão " +
   "**Bear heroes**, que abre esta ficha na língua de quem clicou (só para ele).\n" +
   "Embaixo: a ficha e como fica o aviso.";
 /* Os emojis terminaram de subir nesta partida? A amostra espera por isso:
@@ -16286,28 +16335,155 @@ const AREAS_DO_HUB = [
   { id: "eventos", emoji: "📅", curto: "Eventos", titulo: "Eventos", desc: "Agenda no fuso de cada um", rosto: "cy_brilho", itens: [
     ["➕", "Criar evento", "abre um formulário", "Criar", "f:evento", 1],
     ["🕒", "Que horas são lá", "a hora em cada país", "Ver", "c:hora"],
+    ["🔁", "Converter uma hora", "ex.: 17:00 na hora de cada país", "Converter", "f:hora"],
     ["🐻", "Ficha do Urso", "os melhores heróis para o evento", "Ver", "c:urso"],
-    ["📖", "Heróis", "o livro dos heróis", "Ver", "c:heroi"]] },
+    ["📖", "Heróis", "a ficha de cada herói", "Escolher", "e:heroi"]] },
   { id: "diversao", emoji: "🎮", curto: "Diversão", titulo: "Diversão", desc: "Duelos, cartas e figurinhas", rosto: "cy_piscadinha", itens: [
-    ["⚔️", "Duelo", "heróis da história em turnos", "Jogar", "c:duelo"],
+    ["⚔️", "Duelo", "seus heróis, as habilidades e o desafio aberto", "Jogar", "c:duelo"],
+    ["🎯", "Desafiar alguém", "um duelo direto com uma pessoa", "Desafiar", "f:desafio"],
     ["🃏", "Minhas cartas", "a sua coleção", "Ver", "c:colecao"],
     ["🎁", "Carta do dia", "uma por dia; a sétima seguida é lendária", "Pegar", "c:diario"],
-    ["💬", "Figurinha", "48 figurinhas da CYRON", "Mandar", "c:figurinha"],
+    ["🎀", "Dar uma carta", "um presente para alguém do servidor", "Dar", "f:presente"],
+    ["📜", "Códex", "as curiosidades de cada herói do Duelo", "Ver", "e:codex"],
+    ["💬", "Figurinha", "48 figurinhas da CYRON", "Mandar", "e:figurinha"],
+    ["🤗", "Carinho", "abraço, beijo, tapa ou cafuné", "Mandar", "f:carinho"],
     ["🎉", "Sorteio", "prêmio, prazo e ganhadores", "Criar", "f:sorteio", 1]] },
   { id: "perfil", emoji: "👑", curto: "Perfil", titulo: "Perfil e ranking", desc: "Nível, Estúdio e o pódio", rosto: "cy_rosto_estilo", itens: [
     ["🪪", "Meu perfil", "nível, XP e o Estúdio", "Abrir", "c:perfil"],
     ["🏆", "Ranking", "da semana e de sempre", "Ver", "c:top"],
-    ["📈", "Níveis", "cargos por nível e XP em dobro", "Ajustar", "c:niveis", 1]] },
+    ["📈", "Níveis", "ligar, cargos por nível e XP em dobro", "Ajustar", "c:niveis", 1],
+    ["✏️", "XP de alguém", "dar, tirar ou zerar", "Abrir", "f:xp", 1]] },
   { id: "config", emoji: "⚙️", curto: "Configurar", titulo: "Configurar", desc: "Tradução, funções, boas-vindas, cargos e plano", rosto: "cy_pensando", adm: 1, itens: [
     ["🧩", "Painel do servidor", "tradução, funções, uso, agenda e plano", "Abrir", "painel"],
     ["👋", "Boas-vindas", "cartão com foto para quem chega", "Abrir", "c:boas-vindas"],
-    ["🎭", "Cargos", "painel de cargos por botão", "Abrir", "c:cargos"],
+    ["🎭", "Cargos", "painel de cargos por botão", "Montar", "f:cargos"],
     ["🛡️", "Moderação", "anti-golpe e registro", "Abrir", "c:moderacao"]] },
   { id: "ajuda", emoji: "🛡️", curto: "Ajuda", titulo: "Ajuda", desc: "Dúvidas e suporte", rosto: "cy_rosto_nerd", itens: [
     ["❓", "Dúvidas", "as perguntas mais feitas e como instalar", "Ver", "c:help"],
-    ["🎧", "Suporte", "fale com a equipe da CYRON", "Abrir", "link:suporte"]] },
+    ["🎧", "Suporte", "fale com a equipe da CYRON", "Abrir", "link:suporte"],
+    /* 2: de quem administra, e também do dono da CYRON (é por aqui que ele abre o acesso). */
+    ["🛠️", "Acesso do suporte", "a equipe da CYRON configura por um tempo", "Abrir", "sup", 2]] },
 ];
 const ATALHOS_DO_HUB = [["🎁", "Pegar carta do dia", "c:diario", 1], ["⚔️", "Duelo", "c:duelo", 2], ["🪪", "Meu perfil", "c:perfil", 2]];
+
+/* Os comandos que o Discord só mostrava a quem administra (Gerenciar
+   servidor). Pelo painel o Discord não confere nada: confiro eu. */
+const COMANDOS_SO_DE_ADM = new Set(["evento", "sorteio", "niveis", "xp", "boas-vindas", "cargos", "moderacao"]);
+
+/* Os formulários. Cada campo: [id, rótulo, exemplo, obrigatório, tipo, opções].
+   tipo: texto (padrão), longo, pessoa, cargo, canal ou lista. Os nomes que o
+   comando lê são os mesmos ids; "comando" diz qual comando roda, e "montar"
+   arruma o que o formulário trouxe quando o comando espera outra forma. */
+const LISTA_DE_PERSONAGENS = PERSONAGENS.map((p) => ({ label: p.nome.slice(0, 100), value: p.id, emoji: { name: p.bandeira } }));
+const FORMULARIOS_DO_HUB = {
+  evento: { titulo: "Criar evento", adm: 1, campos: [["o-que", "O que é?", "ex.: Urso, KvK, reunião", true],
+    ["quando", "Quando? (vazio: escolha no painel)", "ex.: 20:30 · amanhã 21h · 15/12 19:00", false],
+    ["repetir", "Repetir depois que fecha (opcional)", "ex.: 24h · 47h · 7d", false],
+    ["cargo", "Cargo para marcar na hora (opcional)", "", false, "cargo"],
+    ["detalhes", "Detalhes (opcional)", "", false, "longo"]] },
+  sorteio: { titulo: "Criar sorteio", adm: 1, campos: [["premio", "Prêmio", "ex.: 500 gemas", true], ["duracao", "Duração", "ex.: 1h · 30min · 2d", true],
+    ["ganhadores", "Quantos ganhadores?", "1", false]],
+    montar: (v) => ({ ...v, ...(v.ganhadores ? { ganhadores: Math.max(1, Math.min(20, parseInt(v.ganhadores, 10) || 1)) } : {}) }) },
+  hora: { titulo: "Converter uma hora", campos: [["quando", "Que hora?", "ex.: 17:00 · 04/10 20h30", true]] },
+  desafio: { titulo: "Desafiar alguém", comando: "duelo", campos: [["oponente", "Contra quem?", "", true, "pessoa"]] },
+  presente: { titulo: "Dar uma carta", comando: "presentear", campos: [["membro", "Para quem?", "", true, "pessoa"],
+    ["personagem", "Qual herói?", "", true, "lista", LISTA_DE_PERSONAGENS],
+    ["raridade", "Qual raridade? (padrão: comum)", "", false, "lista", () => RARIDADES.map((r) => ({ label: `${r.estrelas} ${r.pt}`, value: String(r.n) }))]],
+    montar: (v) => ({ ...v, ...(v.raridade ? { raridade: Number(v.raridade) } : {}) }) },
+  carinho: { titulo: "Carinho", campos: [["acao", "O quê?", "", true, "lista", Object.entries(INTERACOES).map(([k, it]) => ({ label: it.nomes.pt, value: k, emoji: { name: it.emoji } }))],
+    ["membro", "Em quem?", "", true, "pessoa"]],
+    comandoDe: (v) => (INTERACOES[v.acao] ? v.acao : null) },
+  xp: { titulo: "XP de alguém", adm: 1, campos: [["acao", "O quê?", "", true, "lista", [
+      { label: "Dar XP", value: "dar", emoji: { name: "➕" } }, { label: "Tirar XP", value: "tirar", emoji: { name: "➖" } }, { label: "Zerar a XP", value: "zerar", emoji: { name: "🧹" } }]],
+    ["membro", "Quem?", "", true, "pessoa"], ["quantidade", "Quanto? (para dar ou tirar)", "ex.: 500", false]],
+    montar: (v) => ({ ...v, __sub: v.acao, quantidade: Math.max(1, Math.min(1000000, parseInt(String(v.quantidade || "").replace(/\D/g, ""), 10) || 1)) }) },
+  /* Da tela dos níveis: a tela se atualiza no lugar. */
+  "nivel-cargo": { titulo: "Cargo por nível", adm: 1, comando: "niveis", campos: [["nivel", "Nível", "ex.: 5", true],
+    ["cargo", "Cargo (vazio: tira o desse nível)", "", false, "cargo"]],
+    montar: (v) => ({ ...v, nivel: Math.max(1, Math.min(500, parseInt(String(v.nivel || "").replace(/\D/g, ""), 10) || 1)), __noLugar: true }) },
+  cargos: { titulo: "Painel de cargos", adm: 1, campos: [["titulo", "Título (opcional)", "ex.: Escolha o seu cargo", false],
+    ["texto", "Texto (opcional)", "", false, "longo"],
+    ["um-so", "Cada pessoa pega só um?", "", false, "lista", [{ label: "Não: pode pegar vários", value: "nao" }, { label: "Sim: só um", value: "sim" }]],
+    ["canal", "Onde o painel sai (vazio: aqui)", "", false, "canal"]],
+    montar: (v) => ({ ...v, "um-so": v["um-so"] === "sim" }) },
+};
+
+/* As listas de escolher (Heróis, Figurinha, Códex): até 25 por lista. */
+function escolhasDoHub(qual) {
+  if (qual === "heroi") return { opcao: "nome", itens: HEROIS.map((h) => ({ label: h.name.slice(0, 100), value: h.name.slice(0, 100),
+    description: [h.rarity, h.gen ? `Gen ${h.gen}` : "", h.troop].filter(Boolean).join(" · ").slice(0, 100) || undefined })) };
+  if (qual === "figurinha") return { opcao: "nome", itens: FIGURINHAS.map((f) => ({ label: f.pt.slice(0, 100), value: f.id })) };
+  if (qual === "codex") return { opcao: "personagem", itens: LISTA_DE_PERSONAGENS, album: true };
+  return null;
+}
+
+/* A mensagem de escolher: as listas (25 em cada) e, no Códex, o álbum. Pura. */
+function telaDeEscolher(t, qual) {
+  const e = escolhasDoHub(qual);
+  if (!e) return null;
+  const linhas = [];
+  for (let i = 0; i < e.itens.length && linhas.length < 4; i += 25) {
+    linhas.push({ type: 1, components: [{ type: 3, custom_id: `hub:v:${qual}:${e.opcao}:${linhas.length}`, placeholder: t("Escolha na lista").slice(0, 150),
+      options: e.itens.slice(i, i + 25) }] });
+  }
+  if (e.album) linhas.push({ type: 1, components: [botaoDoHub("c:codex", "📜", t("Ver o álbum"))] });
+  return { flags: 64, components: linhas };
+}
+
+/* O campo de um formulário, no desenho novo do Discord (rótulo + componente). Pura. */
+function campoDoFormulario(t, [id, rotulo, exemplo, obrig, tipo = "texto", opcoes]) {
+  const label = t(rotulo).slice(0, 45);
+  const vazio = obrig ? {} : { required: false, min_values: 0 };
+  if (tipo === "pessoa") return { type: 18, label, component: { type: 5, custom_id: id, max_values: 1, ...vazio } };
+  if (tipo === "cargo") return { type: 18, label, component: { type: 6, custom_id: id, max_values: 1, ...vazio } };
+  if (tipo === "canal") return { type: 18, label, component: { type: 8, custom_id: id, max_values: 1, channel_types: [0, 5], ...vazio } };
+  /* Lista pode vir como função: RARIDADES nasce mais abaixo no arquivo. */
+  if (tipo === "lista") return { type: 18, label, component: { type: 3, custom_id: id, max_values: 1,
+    options: (typeof opcoes === "function" ? opcoes() : opcoes).slice(0, 25), ...vazio } };
+  return { type: 18, label, component: { type: 4, custom_id: id, style: tipo === "longo" ? 2 : 1, required: !!obrig,
+    ...(exemplo ? { placeholder: exemplo.slice(0, 100) } : {}), max_length: tipo === "longo" ? 500 : 100 } };
+}
+
+/* O formulário inteiro. Pura. */
+function telaDoFormulario(t, qual) {
+  const f = FORMULARIOS_DO_HUB[qual];
+  return f ? { custom_id: `hub:f:${qual}`, title: t(f.titulo).slice(0, 45), components: f.campos.slice(0, 5).map((c) => campoDoFormulario(t, c)) } : null;
+}
+
+/* O que o formulário trouxe: { valores, usuarios }. Campo vazio fica de fora. */
+function valoresDoFormulario(inter, f) {
+  const valores = {};
+  const usuarios = {};
+  const tenta = (fn) => { try { return fn(); } catch { return null; } };
+  for (const [id, , , , tipo = "texto"] of f.campos) {
+    if (tipo === "pessoa") {
+      const u = tenta(() => inter.fields.getSelectedUsers(id))?.first?.();
+      if (u) { valores[id] = u.id; usuarios[id] = u; }
+    } else if (tipo === "cargo") {
+      const r = tenta(() => inter.fields.getSelectedRoles(id))?.first?.();
+      const papel = r && (inter.guild?.roles?.cache?.get(r.id) || r);
+      if (papel) valores[id] = papel;
+    } else if (tipo === "canal") {
+      const ch = tenta(() => inter.fields.getSelectedChannels(id))?.first?.();
+      const canal = ch && (inter.guild?.channels?.cache?.get(ch.id) || ch);
+      if (canal) valores[id] = canal;
+    } else if (tipo === "lista") {
+      const v = tenta(() => inter.fields.getStringSelectValues(id))?.[0];
+      if (v) valores[id] = v;
+    } else {
+      const v = String(tenta(() => inter.fields.getTextInputValue(id)) || "").trim();
+      if (v) valores[id] = v;
+    }
+  }
+  return { valores: f.montar ? f.montar(valores) : valores, usuarios };
+}
+
+/* O valor de um botão de ajuste (hub:b:comando:opção:valor): t/f viram sim/não,
+   número vira número. Pura. */
+function valorDoBotao(bruto) {
+  if (bruto === "t" || bruto === "f") return bruto === "t";
+  return /^\d+$/.test(String(bruto)) ? Number(bruto) : String(bruto ?? "");
+}
 
 /* O endereço público da imagem de um emoji do aplicativo (para a miniatura grande). */
 function imagemDoEmoji(nome) {
@@ -16351,7 +16527,7 @@ function telaInicialDoHub(t, { adm, falta, semConfig, rosto, cartao = false, car
 }
 
 /* Uma área: a figurinha da CYRON no canto e cada função com o botão dela. Pura. */
-function telaDaAreaDoHub(t, area, { adm, falta, semConfig, rosto, convite, suporte }) {
+function telaDaAreaDoHub(t, area, { adm, dono = false, falta, semConfig, rosto, convite, suporte }) {
   const topo = { type: 10, content: `## ${area.emoji} ${t(area.titulo)}\n-# ${t(area.desc)}` };
   const partes = [rosto ? { type: 9, components: [topo], accessory: { type: 11, media: { url: rosto } } } : topo];
   if (area.id === "config" && (falta.length || semConfig)) {
@@ -16359,7 +16535,7 @@ function telaDaAreaDoHub(t, area, { adm, falta, semConfig, rosto, convite, supor
       accessory: { type: 2, style: 5, label: t("Consertar"), emoji: { name: "🔧" }, url: convite } });
   }
   for (const [emoji, nome, desc, botao, acao, soAdm] of area.itens) {
-    if (soAdm && !adm) continue;
+    if (soAdm && !adm && !(soAdm === 2 && dono)) continue;
     const acessorio = acao === "link:suporte"
       ? { type: 2, style: 5, label: t(botao), url: suporte }
       : { type: 2, style: acao === "c:duelo" ? 1 : 2, label: t(botao), custom_id: `hub:${acao}` };
@@ -16376,8 +16552,12 @@ const TEXTOS_DO_HUB = [...new Set([
   "Painel da CYRON", "Tudo o que eu faço, num lugar só. Toque numa área.", "PARA VOCÊ AGORA", "Travada: falta permissão",
   "Tudo funcionando", "Só você vê este painel", "Falta permissão", "A sala ⚙️-cyron não foi criada", "Consertar", "Voltar ao painel",
   "carta!", "carta do dia pronta", "eventos nas próximas 24 h",
+  "Não consegui abrir isto agora. Tente de novo em instantes.", "Escolha na lista", "Ver o álbum",
+  "Acesso do suporte", "Liberar", "Até quando vale", "Encerrar agora", "Habilidades",
+  "A equipe da CYRON entra para configurar o bot por um tempo. Tudo o que for mexido fica registrado.",
   ...ATALHOS_DO_HUB.map((a) => a[1]),
   ...AREAS_DO_HUB.flatMap((a) => [a.curto, a.titulo, a.desc, ...a.itens.flatMap((i) => [i[1], i[2], i[3]])]),
+  ...Object.values(FORMULARIOS_DO_HUB).flatMap((f) => [f.titulo, ...f.campos.map((c) => c[1])]),
 ])];
 const cacheDoHub = new Map(); // língua -> Map(texto pt -> texto)
 async function textosDoHub(lingua, guildId) {
@@ -16430,14 +16610,20 @@ async function abrirHub(inter) {
 
 /* Um comando emprestado por botão: a mesma função do /comando, com as opções que o
    botão ou o formulário trouxe (o resto vem vazio, e cada comando já sabe lidar). */
-function comoComando(inter, nome, valores = {}) {
+function comoComando(inter, nome, tudo = {}, usuarios = {}) {
   const sombra = Object.create(inter);
+  /* As chaves com "__" são do painel, não opções: __sub (o subcomando) e
+     __noLugar (a tela de ajuste se atualiza no lugar, em vez de abrir outra). */
+  const valores = Object.fromEntries(Object.entries(tudo).filter(([k]) => !k.startsWith("__")));
   const pega = (k) => (Object.prototype.hasOwnProperty.call(valores, k) ? valores[k] : null);
   sombra.commandName = nome;
+  sombra.noLugar = !!tudo.__noLugar;
   /* options.get devolve a opção inteira ({ name, value }), como o discord.js: o /duelo lê assim. */
   const inteira = (k) => (Object.prototype.hasOwnProperty.call(valores, k) ? { name: k, value: valores[k] } : null);
-  sombra.options = { get: inteira, getString: pega, getChannel: pega, getRole: pega, getInteger: pega, getBoolean: pega, getUser: pega,
-    getMember: pega, getMentionable: pega, getNumber: pega, getAttachment: pega, getSubcommand: () => null, getSubcommandGroup: () => null,
+  /* Pessoa escolhida num formulário chega como id; getUser devolve a pessoa inteira. */
+  const usuario = (k) => usuarios[k] || (typeof pega(k) === "string" ? inter.client?.users?.cache?.get(pega(k)) || null : pega(k));
+  sombra.options = { get: inteira, getString: pega, getChannel: pega, getRole: pega, getInteger: pega, getBoolean: pega, getUser: usuario,
+    getMember: pega, getMentionable: pega, getNumber: pega, getAttachment: pega, getSubcommand: () => tudo.__sub ?? null, getSubcommandGroup: () => null,
     getFocused: () => "", data: Object.entries(valores).map(([name, value]) => ({ name, value })) };
   sombra.isChatInputCommand = () => true;
   sombra.isCommand = () => true;
@@ -16446,25 +16632,29 @@ function comoComando(inter, nome, valores = {}) {
   return sombra;
 }
 
-const FORMULARIOS_DO_HUB = {
-  evento: { titulo: "Criar evento", campos: [["o-que", "O que é?", "ex.: Urso, KvK, reunião", true], ["quando", "Quando?", "ex.: 20:30 · amanhã 21h · 15/12 19:00", true], ["detalhes", "Detalhes (opcional)", "", false]] },
-  sorteio: { titulo: "Criar sorteio", campos: [["premio", "Prêmio", "ex.: 500 gemas", true], ["duracao", "Duração", "ex.: 1h · 30min · 2d", true], ["ganhadores", "Quantos ganhadores?", "1", false]] },
-};
-
 async function cliqueDoHub(inter) {
   const [, tipo, qual] = inter.customId.split(":");
   const c = await contextoDoHub(inter);
   const soAdm = async () => inter.reply({ flags: 64, content: `🔒 ${c.t("Só quem administra o servidor (Gerenciar servidor) pode usar isto.")}` });
+  /* Roda o comando de verdade, com as opções que o painel juntou. Falhou antes
+     de responder: uma frase honesta no lugar do "a interação falhou". */
+  const rodar = async (nome, valores = {}, usuarios = {}) => {
+    if (COMANDOS_SO_DE_ADM.has(nome) && !c.adm) return soAdm();
+    try {
+      return await comandoDeInteracao(comoComando(inter, nome, valores, usuarios));
+    } catch (e) {
+      console.error(`hub: o botão de /${nome} falhou:`, e?.message || e);
+      if (!inter.replied && !inter.deferred) return inter.reply({ flags: 64, content: `🤔 ${c.t("Não consegui abrir isto agora. Tente de novo em instantes.")}` });
+    }
+  };
   if (inter.isModalSubmit()) {
     const f = FORMULARIOS_DO_HUB[qual];
     if (!f) return inter.deferUpdate().catch(() => {});
-    if (!c.adm) return soAdm();
-    const valores = {};
-    for (const [id] of f.campos) {
-      const v = inter.fields.getTextInputValue(id)?.trim();
-      if (v) valores[id] = id === "ganhadores" ? Math.max(1, Math.min(20, parseInt(v, 10) || 1)) : v;
-    }
-    return comandoDeInteracao(comoComando(inter, qual, valores));
+    if (f.adm && !c.adm) return soAdm();
+    const { valores, usuarios } = valoresDoFormulario(inter, f);
+    const nome = f.comandoDe ? f.comandoDe(valores) : f.comando || qual;
+    if (!nome) return inter.deferUpdate().catch(() => {});
+    return rodar(nome, valores, usuarios);
   }
   if (tipo === "inicio") {
     /* Desenhar o cartão leva tempo: reconhece o clique antes. */
@@ -16475,7 +16665,8 @@ async function cliqueDoHub(inter) {
     const area = AREAS_DO_HUB.find((a) => a.id === qual);
     if (!area) return inter.deferUpdate();
     if (area.adm && !c.adm) return soAdm();
-    return inter.update({ ...telaDaAreaDoHub(c.t, area, { ...c, rosto: imagemDoEmoji(area.rosto) }), attachments: [] });
+    const dono = area.id === "ajuda" && !c.adm ? await souDonoDaCyron(inter.user.id) : false;
+    return inter.update({ ...telaDaAreaDoHub(c.t, area, { ...c, dono, rosto: imagemDoEmoji(area.rosto) }), attachments: [] });
   }
   if (tipo === "painel") {
     if (!c.adm) return soAdm();
@@ -16489,22 +16680,66 @@ async function cliqueDoHub(inter) {
   if (tipo === "f") {
     const f = FORMULARIOS_DO_HUB[qual];
     if (!f) return inter.deferUpdate();
-    if (!c.adm) return soAdm();
-    return inter.showModal({ custom_id: `hub:f:${qual}`, title: c.t(f.titulo).slice(0, 45), components: f.campos.map(([id, rotulo, exemplo, obrig]) => ({
-      type: 1, components: [{ type: 4, custom_id: id, label: c.t(rotulo).slice(0, 45), style: id === "detalhes" ? 2 : 1, required: obrig,
-        ...(exemplo ? { placeholder: exemplo.slice(0, 100) } : {}), max_length: id === "detalhes" ? 500 : 100 }] })) });
+    if (f.adm && !c.adm) return soAdm();
+    return inter.showModal(telaDoFormulario(c.t, qual));
+  }
+  /* Escolher numa lista (Heróis, Figurinha, Códex). */
+  if (tipo === "e") {
+    const tela = telaDeEscolher(c.t, qual);
+    return tela ? inter.reply(tela) : inter.deferUpdate();
+  }
+  /* Um valor escolhido numa lista do painel ou de uma tela de ajuste:
+     hub:v:comando:opção. Canal e cargo vão inteiros, como o Discord daria. */
+  if (tipo === "v") {
+    const opcao = inter.customId.split(":")[3];
+    let valor = null;
+    if (inter.isChannelSelectMenu?.()) valor = inter.guild?.channels?.cache?.get(inter.values[0]) || inter.channels?.first?.() || null;
+    else if (inter.isRoleSelectMenu?.()) valor = inter.guild?.roles?.cache?.get(inter.values[0]) || inter.roles?.first?.() || null;
+    else valor = inter.values?.[0] ?? null;
+    if (!opcao || valor === null) return inter.deferUpdate().catch(() => {});
+    return rodar(qual, { [opcao]: valor, __noLugar: true });
+  }
+  /* Um botão de ajuste com valor fixo: hub:b:comando:opção:valor. */
+  if (tipo === "b") {
+    const [, , , opcao, bruto] = inter.customId.split(":");
+    if (!opcao) return inter.deferUpdate().catch(() => {});
+    return rodar(qual, { [opcao]: valorDoBotao(bruto), __noLugar: true });
+  }
+  /* 🛠️ O acesso do suporte: o menu, e cada botão dele vira um /suporte. */
+  if (tipo === "sup") {
+    const dono = await souDonoDaCyron(inter.user.id);
+    if (!c.adm && !dono) return soAdm();
+    if (!qual) return inter.reply(telaDoAcessoDoSuporte(c.t, { adm: c.adm, dono }));
+    const [sub, horas] = qual.split("-");
+    if (!["liberar", "status", "encerrar", "abrir"].includes(sub)) return inter.deferUpdate().catch(() => {});
+    return rodar("suporte", { __sub: sub, ...(horas ? { horas: Number(horas) } : {}) });
   }
   if (tipo === "c") {
-    const ehDeAdm = AREAS_DO_HUB.some((a) => a.itens.some((i) => i[4] === `c:${qual}` && (i[5] || a.adm)));
+    const ehDeAdm = COMANDOS_SO_DE_ADM.has(qual) || AREAS_DO_HUB.some((a) => a.itens.some((i) => i[4] === `c:${qual}` && (i[5] === 1 || a.adm)));
     if (ehDeAdm && !c.adm) return soAdm();
-    try {
-      return await comandoDeInteracao(comoComando(inter, qual));
-    } catch (e) {
-      console.error(`hub: o botão de /${qual} falhou:`, e?.message || e);
-      if (!inter.replied && !inter.deferred) return inter.reply({ flags: 64, content: `🤔 ${c.t("Não consegui abrir isto agora. Tente pelo comando")} /${qual}.` });
-    }
+    return rodar(qual);
   }
   return inter.deferUpdate().catch(() => {});
+}
+
+/* O dono da CYRON, sem deixar rastro de recusa (o ehDono anota cada "não"). */
+async function souDonoDaCyron(userId) {
+  return (await idsDeDono().catch(() => new Set())).has(String(userId));
+}
+
+/* O menu do acesso do suporte. Quem administra libera e encerra; o dono da
+   CYRON abre. Pura. */
+function telaDoAcessoDoSuporte(t, { adm, dono }) {
+  const linhas = [];
+  if (adm) {
+    linhas.push({ type: 1, components: SUPORTE_HORAS.map((h) => botaoDoHub(`sup:liberar-${h}`, "🔓", `${t("Liberar")} ${h} h`)) });
+    linhas.push({ type: 1, components: [botaoDoHub("sup:status", "📋", t("Até quando vale")), botaoDoHub("sup:encerrar", "⛔", t("Encerrar agora"), 4),
+      ...(dono ? [botaoDoHub("sup:abrir", "🛠️", "Abrir (suporte)", 1)] : [])] });
+  } else {
+    linhas.push({ type: 1, components: [botaoDoHub("sup:abrir", "🛠️", "Abrir (suporte)", 1), botaoDoHub("sup:status", "📋", t("Até quando vale"))] });
+  }
+  return { flags: 64, content: `🛠️ **${t("Acesso do suporte")}**\n-# ${t("A equipe da CYRON entra para configurar o bot por um tempo. Tudo o que for mexido fica registrado.")}`,
+    components: linhas };
 }
 
 async function abrirPainelDaCyron(inter) {
@@ -16541,7 +16776,7 @@ async function comandoSuporte(inter) {
     await sbPost("cyron_suporte", { guild_id: inter.guildId, ate: new Date(ate).toISOString(), liberado_por: inter.user.id,
       canal_id: inter.channelId, registro: [] }, "resolution=merge-duplicates").catch((e) => console.error("suporte: nao gravei:", e?.message || e));
     return inter.reply({ content: `🛠️ <@${inter.user.id}> ${await fala("liberou o suporte da CYRON para configurar o bot neste servidor até")} <t:${Math.floor(ate / 1000)}:f> (<t:${Math.floor(ate / 1000)}:R>).\n` +
-      `-# ${await fala("Tudo o que o suporte mexer fica registrado em /suporte status. Para cortar antes: /suporte encerrar.")}`,
+      `-# ${await fala("Tudo o que o suporte mexer fica registrado em /cyron → 🛡️ Ajuda → Acesso do suporte. Para cortar antes, é lá também.")}`,
       allowedMentions: { parse: [] } });
   }
 
@@ -16565,11 +16800,11 @@ async function comandoSuporte(inter) {
   }
 
   /* abrir: so' o dono da CYRON, so' com a liberacao valendo. */
-  if (!await ehDono(inter.user.id)) return inter.reply({ flags: 64, content: `🛠️ ${await fala("Este é o acesso do suporte da CYRON. Para pedir ajuda, use /help.")}` });
+  if (!await ehDono(inter.user.id)) return inter.reply({ flags: 64, content: `🛠️ ${await fala("Este é o acesso do suporte da CYRON. Para pedir ajuda, use /cyron → 🛡️ Ajuda.")}` });
   donosConfirmados.add(inter.user.id);
   const s = suportes.get(inter.guildId) || await carregarSuporte(inter.guildId);
   if (!s || s.ate <= Date.now()) {
-    return inter.reply({ flags: 64, content: "🛠️ Este servidor não liberou o suporte. Peça para um ADM usar /suporte liberar." });
+    return inter.reply({ flags: 64, content: "🛠️ Este servidor não liberou o suporte. Peça para um ADM liberar em /cyron → 🛡️ Ajuda → Acesso do suporte." });
   }
   anotarSuporte(inter.guildId, "abrir");
   return inter.reply({ flags: 64, content: `🛠️ Suporte liberado até <t:${Math.floor(s.ate / 1000)}:R> por <@${s.por}>. O que abrir?`,
@@ -16672,7 +16907,7 @@ const DUELO_TEXTOS = {
   escolhaSeu: "escolha seu personagem", vaiTreinar: "vai treinar contra", desafiou: "desafiou", paraDuelo: "para um duelo!",
   cadaUm: "Cada um escolhe o seu personagem abaixo.", cancelado: "Duelo cancelado.",
   revanche: "Revanche", treinarDeNovo: "Treinar de novo", querRevanche: "quer revanche!", toqueAceitar: "toque em Revanche para aceitar.",
-  comSeuHeroi: "Quem aceitar luta com o seu herói ativo (⭐ no /duelo).", vaiDe: "vai de",
+  comSeuHeroi: "Quem aceitar luta com o seu herói ativo (⭐ no painel do Duelo).", vaiDe: "vai de",
   aceiteOuEscolha: "toque em Aceitar para lutar com o seu herói ativo, ou escolha outro abaixo.",
   levarCyron: "CYRON no seu servidor",
 };
@@ -17499,7 +17734,7 @@ function chamadaParaDuelo() {
   return {
     content: `${emojiDaCyron("estilo", "⚔️")} **A CYRON desafia o chat!** Quem aceitar primeiro luta contra mim — e vale XP.\n` +
       `_${emojiDaCyron("estilo", "⚔️")} **CYRON challenges the chat!** The first to accept fights me — and it's worth XP._\n` +
-      "-# Desafie alguém também · Challenge someone too: `/duelo`",
+      "-# Desafie alguém também · Challenge someone too: `/cyron` → ⚔️ Duelo",
     components: [{ type: 1, components: [
       { type: 2, custom_id: "duelo:cyron:chat", style: 3, emoji: carinha("estilo", "⚔️"), label: "Aceitar · Accept" },
       { type: 2, custom_id: "duelo:chamada-off:chat", style: 2, emoji: carinha("zzz", "🔕"), label: "Desligar (ADM)" },
@@ -17569,7 +17804,7 @@ async function ligarChamada(inter, ligar) {
   await porAjuste(`duelo-chamada-off:${servidor.id}`, ligar ? null : "1");
   const [t] = await nalingua(await linguaDe(inter), inter.guildId, ligar
     ? "Pronto: quando o chat estiver animado, eu volto a chamar para duelar (no máximo uma vez por dia)."
-    : "Pronto: não chamo mais o chat para duelar neste servidor. O /duelo continua funcionando.");
+    : "Pronto: não chamo mais o chat para duelar neste servidor. O Duelo continua no /cyron.");
   if (!ligar) inter.message?.edit({ components: [] }).catch(() => {});
   return inter.reply({ flags: 64, content: `${ligar ? "🔔" : "🔕"} ${t}`,
     components: ligar ? [] : [{ type: 1, components: [
@@ -17654,7 +17889,7 @@ async function escolherCargosDoPainel(inter) {
   const token = inter.customId.split(":")[2];
   const pedido = escolhasDeCargos.get(token);
   if (!pedido || pedido.userId !== inter.user.id || Date.now() > pedido.ate) {
-    return inter.update({ content: "⌛ Isso expirou: use /cargos de novo. · _This expired: run /cargos again._", components: [] });
+    return inter.update({ content: "⌛ Isso expirou: monte de novo em /cyron → ⚙️ → 🎭 Cargos. · _This expired: build it again in /cyron → ⚙️ → 🎭._", components: [] });
   }
   escolhasDeCargos.delete(token);
   await inter.deferUpdate();
@@ -17684,7 +17919,7 @@ async function escolherCargosDoPainel(inter) {
   if (!enviada) return responder(`⚠️ Não consegui publicar em <#${canal.id}>. · _I couldn't post there._`);
   contarUso("cargos-painel", guild.id);
   return responder(`✅ Painel publicado em <#${canal.id}> com ${bons.length} cargo(s). · _Panel posted with ${bons.length} role(s)._\n` +
-    "-# Para mudar, use /cargos de novo e apague o painel antigo. · To change it, run /cargos again and delete the old panel." + foraDoPainel);
+    "-# Para mudar, monte de novo (/cyron → ⚙️ → 🎭 Cargos) e apague o painel antigo. · To change it, build it again (/cyron → ⚙️ → 🎭) and delete the old panel." + foraDoPainel);
 }
 
 /* Um toque: pega ou tira. No painel de "um so'", pegar um tira os outros
@@ -18143,7 +18378,7 @@ function cartaoPego(p, r, userId) {
   const viva = emojiDaCyron("brilho", "✅");
   return {
     content: `${viva} <@${userId}> pegou **${p.nome}** ${r.estrelas}! +${r.xp} XP\n` +
-      `_${viva} <@${userId}> claimed **${p.nome}** ${r.estrelas}! +${r.xp} XP_\n-# 🃏 /colecao · /diario`,
+      `_${viva} <@${userId}> claimed **${p.nome}** ${r.estrelas}! +${r.xp} XP_\n-# 🃏 /cyron → 🎮`,
     embeds: [{ color: r.cor, title: `${p.bandeira} ${p.nome}`.slice(0, 256),
       description: `${r.estrelas} **${r.pt}** · ${r.en}`, image: { url: `attachment://${p.id}.jpg` } }],
     components: [],
@@ -18245,8 +18480,8 @@ async function ligarAparicoes(inter, ligar) {
   return inter.reply({ flags: 64,
     content: ligar
       ? "🔔 Pronto: os heróis voltam a aparecer quando o chat estiver animado.\n_Done: heroes will show up again when the chat is lively._"
-      : "🔕 Pronto: os heróis não aparecem mais neste servidor. /colecao e /diario continuam funcionando.\n" +
-        "_Done: heroes won't show up in this server anymore. /colecao and /diario still work._\n" +
+      : "🔕 Pronto: os heróis não aparecem mais neste servidor. As cartas e a carta do dia continuam no /cyron.\n" +
+        "_Done: heroes won't show up in this server anymore. Cards and the daily card are still in /cyron._\n" +
         "-# Isto e as outras funções que eu faço sozinha no chat ficam no painel ⚙️ → 🧩 Funções.",
     components: ligar ? [] : [{ type: 1, components: [
       { type: 2, custom_id: "heroi:on:x", style: 2, emoji: { name: "🔔" }, label: "Religar · Turn back on" }] }] });
@@ -18333,8 +18568,8 @@ function albumDaColecao(nome, cartas, diario, dia) {
         { name: "Cartas · Cards", value: `${distintas}/${PERSONAGENS.length * RARIDADES.length}`, inline: true },
         { name: "🔥 Sequência · Streak", value: `${viva ? Number(diario.sequencia) || 0 : 0} · máx/best ${Number(diario?.melhor) || 0}`, inline: true },
       ],
-      footer: { text: "Heróis no chat e /diario dão cartas · /presentear dá uma a alguém\n" +
-        "Heroes in the chat and /diario give cards · /presentear gifts one" } }],
+      footer: { text: "Heróis no chat e a carta do dia dão cartas · Dar uma carta: /cyron → 🎮\n" +
+        "Heroes in the chat and the daily card give cards · Gift one: /cyron → 🎮" } }],
     allowedMentions: { parse: [] },
   };
 }
@@ -18372,8 +18607,8 @@ async function comandoPresentear(inter) {
   if (!p) return recusar("🤷 Não conheço esse herói. · _I don't know that hero._");
   const deu = await rpc("cyron_presentear", { p_de: inter.user.id, p_para: para.id, p_personagem: p.id, p_raridade: r.n });
   if (deu !== true) {
-    return recusar(`🃏 Você não tem **${p.nome}** ${r.estrelas} para dar. Veja as suas em /colecao.\n` +
-      `_You don't have **${p.nome}** ${r.estrelas} to give. See yours in /colecao._`);
+    return recusar(`🃏 Você não tem **${p.nome}** ${r.estrelas} para dar. Veja as suas em /cyron → 🎮 → Minhas cartas.\n` +
+      `_You don't have **${p.nome}** ${r.estrelas} to give. See yours in /cyron → 🎮._`);
   }
   contarUso("heroi-presente", inter.guildId);
   return inter.editReply({
@@ -18401,7 +18636,7 @@ async function cliqueDuelo(inter) {
     const direto = !!estado.direto;
     if (direto && estado.pessoas[1]?.userId !== inter.user.id) {
       return avisarNoDuelo(inter, "⚔️", estado.pessoas[0].userId === inter.user.id
-        ? "Esse desafio é seu: espere a outra pessoa aceitar." : "Esse desafio é para outra pessoa. Para duelar, use /duelo.");
+        ? "Esse desafio é seu: espere a outra pessoa aceitar." : "Esse desafio é para outra pessoa. Para duelar, use /cyron → ⚔️ Duelo.");
     }
     if (!direto && estado.pessoas[0].userId === inter.user.id) return avisarNoDuelo(inter, "⚔️", "Esse desafio é seu: espere alguém aceitar.");
     if ((!direto && estado.pessoas[1]) || estado.comecando || estado.lutadores) return avisarNoDuelo(inter, "⚔️", "Alguém já aceitou esse desafio.");
@@ -18433,7 +18668,7 @@ async function cliqueDuelo(inter) {
   }
   const indice = estado.pessoas.findIndex((p) => p?.userId === inter.user.id);
   if (indice < 0) {
-    return avisarNoDuelo(inter, "👀", "Você está assistindo. Para duelar, use /duelo.");
+    return avisarNoDuelo(inter, "👀", "Você está assistindo. Para duelar, use /cyron → ⚔️ Duelo.");
   }
 
   if (acao === "escolher") {
@@ -18749,7 +18984,7 @@ const ROTULOS_DA_FICHA = {
   equipada: "Equipada", libera: "Libera no nível", trancada: "página trancada", trancadas: "páginas trancadas",
   subaNivel: "suba de nível para ler", nenhuma: "Nenhuma página liberada ainda. Duele com este personagem para abrir a primeira.",
   estilo: "A alternativa é diferente, nunca mais forte: escolha o seu estilo.",
-  ranking: "Ranking", ninguem: "Ninguém venceu um duelo neste servidor ainda. Use /duelo e seja o primeiro!",
+  ranking: "Ranking", ninguem: "Ninguém venceu um duelo neste servidor ainda. Abra /cyron → ⚔️ Duelo e seja o primeiro!",
   heroiFavorito: "herói favorito", aproveitamento: "de aproveitamento",
 };
 
@@ -19158,7 +19393,7 @@ async function terminarDuelo(estado) {
       for (const espaco of ESPACOS_ORDEM) {
         if (ESPACOS[espaco].nivelAlternativa === nivelNovo) {
           const hab = l.p.kit[espaco][1];
-          extra.push(`🔓 ${hab.emoji} **${hab.nome}** ${tx.liberada} · /duelo`);
+          extra.push(`🔓 ${hab.emoji} **${hab.nome}** ${tx.liberada} · /cyron → ⚔️ Duelo`);
         }
       }
     }
@@ -19192,7 +19427,7 @@ async function cliqueRevanche(inter, id) {
   const r = revanches.get(id);
   if (!r || r.ate < Date.now()) {
     revanches.delete(id);
-    return avisarNoDuelo(inter, "🔁", "A revanche expirou. Use /duelo para um novo duelo.");
+    return avisarNoDuelo(inter, "🔁", "A revanche expirou. Use /cyron → ⚔️ Duelo para um novo duelo.");
   }
   const eu = inter.user.id;
   if (!r.pessoas.some((p) => p?.userId === eu)) return avisarNoDuelo(inter, "👀", "Só quem duelou pode pedir revanche.");
@@ -19314,7 +19549,9 @@ async function comandoCodex(inter) {
     return `${p.bandeira} ${p.nome} · 📜 ${nivel}/10${nivel === 10 ? " 👑" : ""}`;
   });
   return inter.editReply({ embeds: [{ color: 0xF5C542, title: "📜 Códex", description: linhas.join("\n") +
-    "\n\n-# Use /codex com um personagem para ver a ficha dele." }] });
+    "\n\n-# Escolha um personagem na lista para ver a ficha dele · Pick a character to see their page" }],
+    components: [{ type: 1, components: [{ type: 3, custom_id: "hub:v:codex:personagem", placeholder: "📜 Personagem · Character",
+      options: LISTA_DE_PERSONAGENS }] }] });
 }
 
 /* A terceira camada: quem escreveu antes de tocar em qualquer botão.
@@ -20626,7 +20863,7 @@ async function montarPainel(guild, servidor, idioma = "", aba = "resumo") {
     campos.push({
       _aba: "agenda",
       name: await T("➕ Como marcar um evento"),
-      value: await T("Escreva **/evento**, ou clique com o botão direito numa mensagem → **Apps** → **Criar evento** " +
+      value: await T("Use **/cyron → 📅 Eventos → Criar evento**, ou clique com o botão direito numa mensagem → **Apps** → **Criar evento** " +
         "para eu ler a data, a hora e o nome sozinha."),
     });
   }
@@ -20670,8 +20907,8 @@ async function montarPainel(guild, servidor, idioma = "", aba = "resumo") {
         value: `_${await T(f.oque)}_` });
     }
     campos.push({ _aba: "funcoes", name: await T("🧩 Como mudar"),
-      value: await T("Marque no menu abaixo o que fica ligado. O que vocês chamam por comando " +
-        "(/figurinha, /duelo, /evento) continua funcionando sempre.") });
+      value: await T("Marque no menu abaixo o que fica ligado. O que vocês abrem pelo painel " +
+        "(/cyron: figurinha, duelo, evento) continua funcionando sempre.") });
   }
 
   const daAba = campos.filter((c) => c._aba === aba).map(({ _aba, ...c }) => c);
@@ -24494,7 +24731,7 @@ async function mudarFuncaoDoApp(guildId, funcao, ligado, donoId) {
   const servidor = await servidorDoGuild(guildId).catch(() => null);
   if (!servidor?.id) return { erro: "esse servidor ainda não está pronto", status: 404 };
   if (funcao === "boas_vindas") {
-    if (ligado) return { erro: "para ligar as boas-vindas, escolha o canal no Discord: /boas-vindas", status: 409 };
+    if (ligado) return { erro: "para ligar as boas-vindas, escolha o canal no Discord: /cyron → ⚙️ Configurar → 👋 Boas-vindas", status: 409 };
     await sbPatch(`cyron_servidor?id=eq.${encodeURIComponent(servidor.id)}`, { boas_vindas_canal: null });
   } else {
     const coluna = funcao === "bandeira" ? "tradutor_bandeira" : "niveis_ligado";
@@ -24565,7 +24802,7 @@ async function diagnosticoDoServidor(guildId) {
     acao: "ligar_niveis" });
   if (!servidor.boas_vindas_canal) achados.push({ id: "boas_vindas", nivel: "info",
     titulo: "Boas-vindas com imagem desligadas",
-    texto: "Para ligar, escolha o canal no Discord: /boas-vindas." });
+    texto: "Para ligar, escolha o canal no Discord: /cyron → ⚙️ Configurar → 👋 Boas-vindas." });
   if (carMes > 0 && carAzure === 0) achados.push({ id: "motor", nivel: "info",
     titulo: "Tudo no motor grátis este mês",
     texto: "A tradução está no motor grátis. Uma chave de tradução (Azure/DeepL) melhora a qualidade e tira o limite — coloque pelo /admin." });
@@ -25348,8 +25585,8 @@ async function premiarVoto(userId, sorte = Math.random) {
     embeds: [{ color: r.cor, title: "🗳️ Obrigada pelo voto! · Thanks for voting!",
       description: `Você ganhou uma carta: ${p.bandeira} **${p.nome}** · ${r.estrelas} ${r.pt}\n` +
         `_You got a card: ${p.bandeira} **${p.nome}** · ${r.estrelas} ${r.en}_\n\n` +
-        "Dá para votar de novo em 12 horas, e cada voto vale outra carta. Veja todas no `/colecao`.\n" +
-        "_You can vote again in 12 hours, and every vote is another card. See them all in `/colecao`._\n\n" +
+        "Dá para votar de novo em 12 horas, e cada voto vale outra carta. Veja todas no `/cyron` → 🎮 → Minhas cartas.\n" +
+        "_You can vote again in 12 hours, and every vote is another card. See them all in `/cyron` → 🎮._\n\n" +
         "🎨 O voto também conta no Estúdio: `/perfil` → **Personalizar**.\n" +
         "_🎨 Your vote also counts in the Studio: `/perfil` → **Customize**._",
       thumbnail: { url: `attachment://${p.id}.jpg` } }],
@@ -27068,7 +27305,7 @@ const IMAGEM_DA_CHEGADA = fileURLToPath(new URL("./img/chegada.jpg", import.meta
 function cartaoDaChegada(guildId, falta, config, convite, site, suporte) {
   const linhas = [
     "🌐 **Tradução em +100 idiomas** · salas por língua, bandeira e o Translate",
-    "📅 **Eventos e alianças** · /evento no fuso de cada país, com lembrete",
+    "📅 **Eventos e alianças** · eventos no fuso de cada país, com lembrete",
     "🎮 **Diversão e conquistas** · duelos, cartas, níveis e /perfil",
     "🛡️ **Segurança e suporte** · anti-golpe e ajuda em 22 línguas",
   ];
@@ -27856,7 +28093,9 @@ function descricaoNaLingua(nome, idioma) {
 /* Como o comando aparece: mencao clicavel (</duelo:id>) quando eu sei o id
    e ele nao tem subcomando -- tocar ja' abre o comando. Menu de botao
    direito vira "Apps → nome", no nome da lingua. */
-function chamadaDoComando(nome, idioma) {
+function chamadaDoComando(nome, idioma, t = (x) => x) {
+  /* Os que saem da lista "/": o caminho no painel, que vale antes e depois. */
+  if (CAMINHO_NO_PAINEL[nome]) return `${mencaoDoCyron()} → ${caminhoNoPainel(nome, t)}`;
   const def = GLOBAIS_DO_CYRON.find((c) => c.name === nome);
   if (def?.type === 3 || nome === "Translate") {
     return `**Apps → ${NOMES_DOS_MENUS[nome]?.[linguaDaTabela(idioma)] || nome}**`;
@@ -27868,10 +28107,19 @@ function chamadaDoComando(nome, idioma) {
 
 /* As linhas de comando de uma pagina, ja' na lingua da pessoa. Quem nao
    administra nao ve comando que o Discord nao mostraria a ele. */
-function linhasDaAjuda(pagina, souAdmin, idioma) {
-  return (COMANDOS_DA_AJUDA[pagina] || [])
-    .filter((nome) => souAdmin || !GLOBAIS_DO_CYRON.find((c) => c.name === nome)?.defaultMemberPermissions)
-    .map((nome) => `${chamadaDoComando(nome, idioma)} — ${descricaoNaLingua(nome, idioma)}`);
+function linhasDaAjuda(pagina, souAdmin, idioma, t = (x) => x) {
+  /* Abraço, beijo, tapa e cafuné moram no mesmo botão do painel: uma linha só. */
+  const linhas = [];
+  const onde = new Map();
+  for (const nome of (COMANDOS_DA_AJUDA[pagina] || [])
+    .filter((n) => souAdmin || !GLOBAIS_DO_CYRON.find((c) => c.name === n)?.defaultMemberPermissions)) {
+    const chamada = chamadaDoComando(nome, idioma, t);
+    const descricao = descricaoNaLingua(nome, idioma);
+    if (onde.has(chamada)) { linhas[onde.get(chamada)] += ` · ${descricao}`; continue; }
+    onde.set(chamada, linhas.length);
+    linhas.push(`${chamada} — ${descricao}`);
+  }
+  return linhas;
 }
 
 /* As frases da pagina, em portugues (vao ao tradutor). Pura. */
@@ -27928,7 +28176,9 @@ async function telaDoHelp(pagina, { souAdmin, idioma, motor }) {
   const p = paginaDaAjuda(pagina, souAdmin);
   const { id, ...molde } = p;
   const embed = { ...(await traduzirEmbed(molde, idioma, motor)) };
-  const linhas = linhasDaAjuda(id, souAdmin, idioma);
+  /* Os nomes do painel na língua da pessoa; sem tradução, ficam em português. */
+  const t = await Promise.resolve().then(() => textosDoHub(idioma)).catch(() => (x) => x);
+  const linhas = linhasDaAjuda(id, souAdmin, idioma, t);
   if (linhas.length) embed.description = `${embed.description}\n\n${linhas.join("\n")}`.slice(0, 4000);
   return {
     embeds: [{ color: COR, ...embed }],
@@ -28430,7 +28680,7 @@ const TEMAS = {
   idioma: {
     rotulo: "Trocar o meu idioma",
     titulo: "🌐 Trocar de idioma",
-    texto: "Use `/mylanguage` em qualquer servidor onde eu esteja, ou me mande " +
+    texto: "Use `/cyron` → 🌐 Idioma em qualquer servidor onde eu esteja, ou me mande " +
       "`idioma` aqui nesta conversa.\n\nPode trocar quantas vezes quiser.",
   },
   preco: {
@@ -28701,21 +28951,37 @@ function roteiroDaIA({ convite = "", conta = "", suporte = "", beta = "" } = {})
     .replaceAll("{beta}", beta)
     .trim();
   const planos = { gratis: "grátis", pago: "Pro e Aliança", ambos: "grátis, e mais no pago" };
-  const comandos = GLOBAIS_DO_CYRON.filter((c) => c.name !== "admin").map((c) => {
+  /* Os que saem da lista "/" vão pelo caminho no painel; os do mesmo botão
+     (abraço, beijo...) numa linha só. */
+  const jaFoi = new Map();
+  const comandos = [];
+  /* O /mylanguage é publicado fora da lista: entra à mão. */
+  const noPainel = [`- ${caminhoNoPainel("mylanguage").replace(/^\S+ /, "")}: escolher a sua língua (vale em todos os servidores)`];
+  for (const c of GLOBAIS_DO_CYRON.filter((d) => d.name !== "admin")) {
     /* (ADM) e (EN /x) em vez da frase inteira: o roteiro vai em TODA
        pergunta e o plano grátis tem teto; a legenda, uma vez só, explica. */
     const adm = c.defaultMemberPermissions ? " (ADM)" : "";
     if (c.type === 3) {
-      return `- Apps → ${c.name} (toque e segure numa mensagem; no PC, botão direito)${adm}: ${GOLPES_DO_MENU_DE_CONTEXTO[c.name] || ""}`;
+      /* O "toque e segure" já foi explicado no Translate, logo acima. */
+      comandos.push(`- Apps → ${c.name}${adm}: ${GOLPES_DO_MENU_DE_CONTEXTO[c.name] || ""}`);
+      continue;
+    }
+    if (CAMINHO_NO_PAINEL[c.name]) {
+      /* Sem o emoji da área: o roteiro vai em toda pergunta e tem teto. */
+      const onde = `- ${caminhoNoPainel(c.name).replace(/^\S+ /, "")}${adm}`;
+      if (jaFoi.has(onde)) { noPainel[jaFoi.get(onde)] += ` · ${pt(c.description)}`; continue; }
+      jaFoi.set(onde, noPainel.length);
+      noPainel.push(`${onde}: ${pt(c.description)}`);
+      continue;
     }
     const en = c.nameLocalizations?.["en-US"];
-    return `- /${c.name}${en && en !== c.name ? ` (EN /${en})` : ""}${adm}: ${pt(c.description)}`;
-  });
+    comandos.push(`- /${c.name}${en && en !== c.name ? ` (EN /${en})` : ""}${adm}: ${pt(c.description)}`);
+  }
   const custo = (e) => (ESPACOS[e].energia ? `${ESPACOS[e].energia} de energia` : "sem custo");
   const duelo = [
-    "O /duelo é uma luta em turnos entre heróis da história, numa mensagem do canal que se edita a cada jogada. " +
-      "/duelo sozinho abre o seu painel (Heróis, Habilidades, Ranking e o botão Duelar, que publica um desafio aberto no canal); " +
-      "/duelo com uma pessoa desafia ela; no desafio dá para treinar contra mim.",
+    "O Duelo é uma luta em turnos entre heróis da história, numa mensagem do canal que se edita a cada jogada. " +
+      "/cyron → Diversão → Duelo abre o seu painel (Heróis, Habilidades, Ranking e o botão Duelar, que publica um desafio aberto no canal); " +
+      "Desafiar alguém desafia uma pessoa; no desafio dá para treinar contra mim.",
     `Cada um começa com ${DUELO_VIDA} de vida e ${DUELO_ENERGIA_INICIAL} de energia e ganha ${DUELO_ENERGIA_TURNO} de energia por vez (no máximo ${DUELO_ENERGIA_MAX}). ` +
       `Quatro habilidades: básica (${custo("basica")}), defesa (${custo("defesa")}), especial (${custo("especial")}) e suprema (${custo("suprema")}, só a partir do turno ${ESPACOS.suprema.aPartirDoTurno}). ` +
       `Cada vez dura ${DUELO_TEMPO / 1000} segundos: sem jogar, sai a básica, e ${DUELO_AUSENCIAS} vezes seguidas sem jogar é W.O. ` +
@@ -28738,14 +29004,18 @@ function roteiroDaIA({ convite = "", conta = "", suporte = "", beta = "" } = {})
     "",
     `LÍNGUAS QUE EU TRADUZO (${LINGUAS_MENU.length}): ${LINGUAS_MENU.map((l) => l[3] || l[1]).join(", ")}.`,
     "",
-    "COMANDOS ((ADM) = só quem administra o servidor; (EN /x) = o nome no Discord em inglês)",
-    "- /mylanguage: escolher a sua língua (vale em todos os servidores)",
+    "COMANDOS ((ADM) = só quem administra o servidor)",
     "- Apps → Translate (toque e segure numa mensagem; no PC, botão direito): traduz aquela mensagem só para você" +
       (conta ? `. Instalada na conta da pessoa (${conta}, não precisa ser ADM), vale em qualquer servidor, até onde eu não estou, e em conversa privada ou grupo` : ""),
     ...comandos,
     "",
+    `NO PAINEL /cyron (área → botão; até ${LIMPEZA_DA_LISTA.slice(8, 10)}/${LIMPEZA_DA_LISTA.slice(5, 7)} também pelo /comando antigo)`,
+    ...noPainel,
+    "",
     "O QUE EU FAÇO (resumo; o detalhe da função que a pessoa cita vem junto com a pergunta)",
-    ...doCliente().map((r) => `- ${r.nome.pt} [${planos[r.plano] || r.plano}] (${r.como.pt}): ${primeiraFrase(r.oque.pt)}`),
+    /* O caminho sem os emojis e sem o "/cyron →" (a seção do painel, acima, já
+       diz onde fica): cada letra conta, e o roteiro vai em toda pergunta. */
+    ...doCliente().map((r) => `- ${r.nome.pt} [${planos[r.plano] || r.plano}] (${r.como.pt.replace(/\p{Extended_Pictographic}\uFE0F?\s?/gu, "").replace(/^\/cyron → /, "").trim()}): ${primeiraFrase(r.oque.pt)}`),
     "",
     "DÚVIDAS COMUNS",
     ...DUVIDAS.map(([p, r]) => `- ${p}: ${trocar(r)}`),
@@ -28790,7 +29060,7 @@ function detalheDoDuelo() {
       `Contam XP, por dia, até ${DUELO_DUELOS_DIA} duelos e ${DUELO_TREINOS_DIA} treinos. ` +
       `Cada habilidade tem uma alternativa, liberada no nível ${ESPACOS.defesa.nivelAlternativa} (defesa), ${ESPACOS.basica.nivelAlternativa} (básica), ` +
       `${ESPACOS.especial.nivelAlternativa} (especial) e ${ESPACOS.suprema.nivelAlternativa} (suprema): diferente, nunca mais forte. ` +
-      "Troca no painel do /duelo (aba Habilidades) ou com /equipar. Cada nível abre uma página do /codex, com curiosidades reais do herói.",
+      "Troca no painel do Duelo (aba Habilidades), no /cyron. Cada nível abre uma página do Códex, com curiosidades reais do herói.",
   ].join("\n");
 }
 
@@ -29505,13 +29775,13 @@ async function comandoDeInteracao(inter) {
       return responder(inter, {
         title: `🌐 Já está em ${nomeDoIdioma(await lingua())}`,
         description: "Esta mensagem já está no idioma em que eu falo com você.\n\n" +
-          "Se você lê em outra língua, troque com **/mylanguage** — eu passo a " +
+          "Se você lê em outra língua, troque no **/cyron → 🌐 Idioma** — eu passo a " +
           "traduzir tudo para ela.",
       }, { idioma: await lingua() });
     }
     return responder(inter, t
       ? { title: `🌐 ${nomeDoIdioma(await lingua())}`, description: t.slice(0, 3800),
-          footer: { text: "Quer mudar o idioma? Use /mylanguage" } }
+          footer: { text: "Quer mudar o idioma? Use /cyron → 🌐 Idioma" } }
       : { title: "❌ Não deu", description: "Não consegui traduzir agora." },
     { idioma: "pt", componentes: t ? ofertaDaConta(inter) : [] });
   }
@@ -29718,7 +29988,9 @@ client.on("interactionCreate", async (inter) => {
     }
 
     if (inter.isChatInputCommand() || inter.isMessageContextMenuCommand()) {
-      return await comandoDeInteracao(inter);
+      const feito = await comandoDeInteracao(inter);
+      if (inter.isChatInputCommand()) avisarDaListaNova(inter).catch(() => {});
+      return feito;
     }
   } catch (e) {
     console.error("interacao: falhou:", e?.message || e);
@@ -31952,6 +32224,79 @@ function mesmaLista(a, b) {
    mostrando o /arena para sempre, porque publicar so' acrescenta. */
 const COMANDOS_APOSENTADOS = new Set(["arena"]);
 
+/* 🧹 A LISTA "/" ENXUTA.
+
+   O painel (/cyron) faz tudo o que os outros comandos faziam, e quem abria o
+   "/" via 30 nomes sem saber por onde começar. Na lista ficam só o /cyron, o
+   /perfil e o /admin (e os do botão direito: Translate e Criar evento).
+
+   Até LIMPEZA_DA_LISTA os outros continuam lá, e quem usa um deles fica sabendo,
+   uma vez por dia, onde ele mora no painel. Depois disso saem da lista sozinhos
+   (garantirComandosGlobais apaga). O /mylanguage e o /figurinha ficam só na
+   conta de quem instalou a CYRON nela: no privado e em servidor alheio não há
+   painel. O código de cada comando continua: é ele que o painel chama.
+
+   Meio-dia em UTC: em quase todo fuso a data que o Discord mostra é a mesma. */
+const LIMPEZA_DA_LISTA = "2026-12-31T12:00:00Z";
+const CAMINHO_NO_PAINEL = {
+  mylanguage: ["idioma", "Trocar meu idioma"], help: ["ajuda", "Dúvidas"], suporte: ["ajuda", "Acesso do suporte"],
+  evento: ["eventos", "Criar evento"], hora: ["eventos", "Que horas são lá"], urso: ["eventos", "Ficha do Urso"], heroi: ["eventos", "Heróis"],
+  duelo: ["diversao", "Duelo"], equipar: ["diversao", "Duelo", "Habilidades"], codex: ["diversao", "Códex"],
+  colecao: ["diversao", "Minhas cartas"], diario: ["diversao", "Carta do dia"], presentear: ["diversao", "Dar uma carta"],
+  figurinha: ["diversao", "Figurinha"], abraco: ["diversao", "Carinho"], beijo: ["diversao", "Carinho"], tapa: ["diversao", "Carinho"],
+  cafune: ["diversao", "Carinho"], sorteio: ["diversao", "Sorteio"],
+  top: ["perfil", "Ranking"], niveis: ["perfil", "Níveis"], xp: ["perfil", "XP de alguém"],
+  "boas-vindas": ["config", "Boas-vindas"], cargos: ["config", "Cargos"], moderacao: ["config", "Moderação"],
+};
+const FICAM_SO_NA_CONTA = new Set(["mylanguage", "figurinha"]);
+
+function listaLimpa(agora = Date.now()) {
+  return agora >= Date.parse(LIMPEZA_DA_LISTA);
+}
+
+/* Os que saem da lista agora. Pura. */
+function comandosAposentados(agora = Date.now()) {
+  const sair = new Set(COMANDOS_APOSENTADOS);
+  if (listaLimpa(agora)) for (const nome of Object.keys(CAMINHO_NO_PAINEL)) if (!FICAM_SO_NA_CONTA.has(nome)) sair.add(nome);
+  return sair;
+}
+
+/* Onde um comando mora no painel: "🎮 Diversão → Duelo". t traduz os nomes. Pura. */
+function caminhoNoPainel(nome, t = (x) => x) {
+  const [areaId, ...resto] = CAMINHO_NO_PAINEL[nome] || [];
+  const area = AREAS_DO_HUB.find((a) => a.id === areaId);
+  return area ? [`${area.emoji} ${t(area.curto)}`, ...resto.map((x) => t(x))].join(" → ") : "";
+}
+
+/* O /cyron clicável quando eu sei o id dele. */
+function mencaoDoCyron() {
+  const id = client.application?.commands?.cache?.find?.((c) => c.name === "cyron")?.id;
+  return id ? `</cyron:${id}>` : "**/cyron**";
+}
+
+/* O aviso para quem usou um comando que vai sair da lista. Pura. */
+function avisoDaListaNova(nome, sai, fica, t, cyron = "**/cyron**") {
+  return `🧹 ${sai} <t:${Math.floor(Date.parse(LIMPEZA_DA_LISTA) / 1000)}:D>. ${fica} ${cyron} → ${caminhoNoPainel(nome, t)}`;
+}
+
+/* Uma vez por dia por pessoa, só para quem é de servidor com a CYRON e só
+   depois de o comando ter respondido (um followUp antes disso tomaria o lugar
+   do "pensando..." do próprio comando). */
+const avisadosDaLista = new Map(); // userId -> dia
+async function avisarDaListaNova(inter, agora = Date.now()) {
+  const nome = inter.commandName;
+  if (!CAMINHO_NO_PAINEL[nome] || listaLimpa(agora) || !inter.guildId || foraDaCyron(inter)) return;
+  if (!inter.replied && !inter.deferred) return;
+  const dia = hojeISO();
+  if (avisadosDaLista.get(inter.user.id) === dia) return;
+  if (avisadosDaLista.size > 5000) avisadosDaLista.clear();
+  avisadosDaLista.set(inter.user.id, dia);
+  const idioma = await linguaDe(inter);
+  const t = await textosDoHub(idioma, inter.guildId);
+  const [sai, fica] = await nalingua(idioma, inter.guildId, "Este comando sai da lista \"/\" em", "Tudo continua no painel:");
+  await inter.followUp({ flags: 64, content: avisoDaListaNova(nome, sai, fica, t, mencaoDoCyron()) });
+}
+
 /* O que publicar por cima de um comando que ja' existe. Pura.
 
    Um comando da lista do servidor que tambem vale na conta (o /figurinha)
@@ -31965,15 +32310,17 @@ function definicaoAPublicar(def, publicado) {
   return { ...def, integrationTypes: publicado.integrationTypes, contexts: publicado.contexts ?? undefined };
 }
 
-async function garantirComandosGlobais() {
-  if (!umaVezPorProcesso("comandos-globais")) return;
+async function garantirComandosGlobais(deNovo = false) {
+  if (!deNovo && !umaVezPorProcesso("comandos-globais")) return;
   try {
     const globais = await client.application.commands.fetch();
-    for (const velho of [...globais.values()].filter((c) => COMANDOS_APOSENTADOS.has(c.name))) {
+    const sair = comandosAposentados();
+    for (const velho of [...globais.values()].filter((c) => sair.has(c.name))) {
       await velho.delete().then(() => console.log(`comandos: /${velho.name} removido`)).catch(() => {});
     }
     for (const def of GLOBAIS_DO_CYRON) {
       if (def.name === "admin") continue;   // quem cuida dele e' arrumarOndeMoraOAdmin
+      if (sair.has(def.name)) continue;
       /* Ja publicado nao queria dizer atualizado. So' se criava o que faltava,
          e um campo novo no /evento (repetir, GIF, cargo) nunca chegava ao
          Discord: o codigo esperava a opcao e a lista mostrava a velha. */
@@ -32010,13 +32357,22 @@ async function garantirComandosGlobais() {
    servidor". Edito so' os dois campos: o resto deles (nome nas linguas, a
    lista de idiomas) foi publicado fora daqui e esta' certo. */
 async function comandosNaConta() {
-  if (!contaLigada) return;
+  if (!contaLigada && !listaLimpa()) return;
   try {
     const globais = await client.application.commands.fetch();
     for (const publicado of [...globais.values()].filter((c) => NA_CONTA.has(c.name))) {
-      if (mesmaLista(publicado.integrationTypes, TIPOS_NA_CONTA) && mesmaLista(publicado.contexts, LUGARES_NA_CONTA)) continue;
-      await publicado.edit({ integrationTypes: TIPOS_NA_CONTA, contexts: LUGARES_NA_CONTA });
-      console.log(`comandos: ${publicado.name} agora vale na conta também`);
+      /* Depois da limpeza, o /mylanguage e o /figurinha saem do servidor e
+         ficam só na conta. Sem a conta ligada, saem de vez. */
+      const soConta = listaLimpa() && FICAM_SO_NA_CONTA.has(publicado.name);
+      if (soConta && !contaLigada) {
+        await publicado.delete().then(() => console.log(`comandos: /${publicado.name} removido`)).catch(() => {});
+        continue;
+      }
+      if (!contaLigada) continue;
+      const tipos = soConta ? [1] : TIPOS_NA_CONTA;
+      if (mesmaLista(publicado.integrationTypes, tipos) && mesmaLista(publicado.contexts, LUGARES_NA_CONTA)) continue;
+      await publicado.edit({ integrationTypes: tipos, contexts: LUGARES_NA_CONTA });
+      console.log(`comandos: ${publicado.name} ${soConta ? "agora só na conta" : "agora vale na conta também"}`);
     }
   } catch (e) {
     console.error("comandos: não consegui pôr o Traduzir na conta:", e?.message || e);
@@ -32694,6 +33050,15 @@ client.once("clientReady", () => {
     cuidarDoTopgg({ comandos: true })
       .catch((e) => console.log("topgg: aviso falhou:", e?.message || e));
   }, 60000);
+
+  /* No dia da limpeza da lista, sem esperar a próxima partida. */
+  let listaJaLimpa = listaLimpa();
+  setInterval(() => {
+    if (listaJaLimpa || !listaLimpa()) return;
+    listaJaLimpa = true;
+    garantirComandosGlobais(true).then(() => comandosNaConta())
+      .catch((e) => console.error("comandos: não consegui limpar a lista:", e?.message || e));
+  }, 30 * 60 * 1000);
 
   separarComandos()
     .then(() => garantirComandosGlobais())
