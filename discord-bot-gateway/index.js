@@ -2594,15 +2594,37 @@ function protegerDoTradutor(texto, termos) {
   return { marcado, pecas };
 }
 
+/* Algarismo de outro alfabeto (árabe, persa, largo do chinês) para 0-9: o
+   tradutor troca o "1" da etiqueta pelo da língua de chegada. Pura. */
+function algarismosComuns(texto) {
+  return String(texto).replace(/[٠-٩۰-۹０-９]/g, (c) => {
+    for (const zero of [0x660, 0x6F0, 0xFF10]) {
+      const d = c.charCodeAt(0) - zero;
+      if (d >= 0 && d <= 9) return String(d);
+    }
+    return c;
+  });
+}
+
 function devolverPecas(texto, pecas) {
   if (!pecas.length) return texto;
   const usadas = new Set();
-  let volta = String(texto).replace(/%\s*%\s*(\d+)\s*%\s*%/g, (tudo, n) => {
-    const i = Number(n);
-    if (!pecas[i]) return tudo;
+  const volta1 = (tudo, n) => {
+    const i = Number(algarismosComuns(n));
+    if (!pecas[i] || usadas.has(i)) return tudo;
     usadas.add(i);
     return pecas[i];
-  });
+  };
+  /* A etiqueta inteira (%%1%%), com espaço a mais e o ％ largo do chinês e do japonês. */
+  let volta = String(texto).replace(/[%％]\s*[%％]\s*([0-9٠-٩۰-۹０-９]+)\s*[%％]\s*[%％]/g, volta1);
+  /* A etiqueta mordida: o tradutor comeu um dos %, e "%%1%%" voltou "%1%%"
+     ou "%%1%". Sem isto, o "%1%%" ficava no meio da frase e a pessoa marcada
+     ia parar no fim (visto num servidor: "Obrigada, meninas @Maelle %1%%").
+     Só para peça que ainda não voltou, e só com o % solto (nada de letra ou
+     número colado antes): "subiu 10% 1%" continua sendo porcentagem. */
+  if (usadas.size < pecas.length) {
+    volta = volta.replace(/(?<![\p{L}\p{N}%％])[%％]{1,2}[ \t]?([0-9٠-٩۰-۹０-９]+)[ \t]?[%％]{1,2}(?![%％])/gu, volta1);
+  }
   const perdidas = pecas.filter((_, i) => !usadas.has(i));
   if (perdidas.length) volta = `${volta.trim()} ${perdidas.join(" ")}`;
 

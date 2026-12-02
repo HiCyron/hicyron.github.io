@@ -184,7 +184,7 @@ function carregar(nomes) {
    varias funcoes que os testes carregam sozinhas; ela fica no escopo de todos. */
 globalThis.AsyncLocalStorage = (await import("node:async_hooks")).AsyncLocalStorage;
 Object.assign(globalThis, carregar(["textoDoBot", "comoTextoDoBot", "ehTextoDoBot", "traducoesDoBot", "MAX_DO_BOT",
-  "guardarDoBot", "traduzirEmbedDoBot", "PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "devolverPecas"]));
+  "guardarDoBot", "traduzirEmbedDoBot", "PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "algarismosComuns", "devolverPecas"]));
 /* O contador de uso de cada funcao tambem: muitas funcoes testadas sozinhas
    chamam contarUso() logo na primeira linha. */
 Object.assign(globalThis, carregar(["USO_DE_FUNCAO", "contarUso"]));
@@ -370,7 +370,7 @@ function conferirCartao(onde, embed, componentes = []) {
    Toda esta seção nasceu de defeitos reais. */
 {
   const { protegerDoTradutor, devolverPecas } =
-    carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "devolverPecas"]);
+    carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "algarismosComuns", "devolverPecas"]);
   const ida_e_volta = (t, termos = []) => {
     const { marcado, pecas } = protegerDoTradutor(t, termos);
     return devolverPecas(marcado, pecas);
@@ -395,6 +395,21 @@ function conferirCartao(onde, embed, componentes = []) {
     const { marcado, pecas } = protegerDoTradutor("olha o <@123> ali!", []);
     const comoOTradutorDevolve = marcado.replace(/%%(\d+)%%/g, "%% $1 %%");
     ok("tradutor mexeu no espaço do marcador", devolverPecas(comoOTradutorDevolve, pecas), "olha o <@123> ali!");
+  }
+
+  /* O tradutor comeu um % (visto num servidor, 02/12/2026: "Obrigada, meninass
+     @Maelle %1%% @Verna", e a @BadddieeeTee no fim da frase). */
+  {
+    const { marcado, pecas } = protegerDoTradutor("Thank you girls <@1> <@2> <@3>\nI'll fix my gears", []);
+    ok("o caso de verdade: as três marcações voltam no lugar", devolverPecas("Obrigada, meninas %%0%% %1%% %%2%%\nVou arrumar", pecas),
+      "Obrigada, meninas <@1> <@2> <@3>\nVou arrumar");
+    ok("%%1% (o % comido do outro lado)", devolverPecas("oi %%0% e %%1%%", protegerDoTradutor("hi <@7> and <@8>", []).pecas), "oi <@7> e <@8>");
+    ok("%1% (os dois comidos)", devolverPecas("oi %0% e %1%", protegerDoTradutor("hi <@7> and <@8>", []).pecas), "oi <@7> e <@8>");
+    ok("algarismo árabe na etiqueta", devolverPecas("مرحبا %%٠%% و %%١%%", protegerDoTradutor("hi <@7> and <@8>", []).pecas), "مرحبا <@7> و <@8>");
+    ok("％ largo e algarismo largo (chinês, japonês)", devolverPecas("你好 ％％０％％ 和 ％％１％％", protegerDoTradutor("hi <@7> and <@8>", []).pecas), "你好 <@7> 和 <@8>");
+    ok("porcentagem de verdade não vira marcação", devolverPecas("subiu 10% 1% e %%0%%", protegerDoTradutor("went up <@7>", []).pecas), "subiu 10% 1% e <@7>");
+    ok("cada peça volta uma vez só", devolverPecas("%%0%% %0%", protegerDoTradutor("<@7>", []).pecas), "<@7> %0%");
+    verdade("nenhum %%n%% sobra na tela", !/%\s*\d+\s*%/.test(devolverPecas("a %1%% b %%0% c %%2%%", protegerDoTradutor("<@1> <@2> <@3>", []).pecas)));
   }
 
   /* Marcador que o tradutor ENGOLIU nao pode sumir com a mencao de alguem. */
@@ -14623,7 +14638,7 @@ function conferirCartao(onde, embed, componentes = []) {
     devolverPecas: globalThis.devolverPecas };
   try {
     /* As de verdade: um teste lá de cima deixou as duas trocadas por mentira. */
-    Object.assign(globalThis, carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "devolverPecas"]));
+    Object.assign(globalThis, carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "algarismosComuns", "devolverPecas"]));
     const pedidos = [];
     let perde = false;
     globalThis.traduzirComCache = async (t) => {
@@ -17515,7 +17530,7 @@ function conferirCartao(onde, embed, componentes = []) {
       HEROIS: H.HEROIS,
       traduzirComCache: async (txt) => { mandado = txt; return txt.replace(/rally/gi, "Kundgebung").replace(/Chenko/g, "Tschenko").replace(/\/evento/g, "/veranstaltung").replace(/coloque/g, "setze"); },
     });
-    const { textoDoJogo } = carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "devolverPecas",
+    const { textoDoJogo } = carregar(["PEDACOS_INTOCAVEIS", "regraDosTermos", "protegerDoTradutor", "algarismosComuns", "devolverPecas",
       "TERMOS_DO_JOGO_NA_TRADUCAO", "textoDoJogo"]);
     const saiu = await textoDoJogo("Para entrar no rally, coloque Chenko na frente. Crie o evento com /evento.", "de");
     verdade("o tradutor não vê 'rally', nome de herói nem /evento", !/rally|Chenko|\/evento/.test(mandado));
