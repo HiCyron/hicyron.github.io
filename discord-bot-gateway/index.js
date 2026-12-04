@@ -22452,6 +22452,30 @@ function janelaDoCodigo() {
   };
 }
 
+/* Quem erra o código muitas vezes espera (o teste "adivinhar o código").
+   São 1 trilhão de combinações, mas sem limite um robô poderia ficar tentando.
+   Conta por servidor e por pessoa: quem tenta de vários servidores também para.
+   Fica na memória: some num reinício, e tudo bem, o limite é para robô. */
+const CODIGO_ERROS_MAX = 5;
+const CODIGO_ERROS_JANELA = 60 * 60 * 1000;
+const errosDeCodigo = new Map(); // "g:guild" | "u:pessoa" -> [quando, ...]
+
+/* Quanto falta para poder tentar de novo (0 = pode). Pura sobre o mapa. */
+function esperaDoCodigo(mapa, chaves, agora = Date.now()) {
+  let espera = 0;
+  for (const k of chaves) {
+    const vezes = (mapa.get(k) || []).filter((t) => agora - t < CODIGO_ERROS_JANELA);
+    if (vezes.length) mapa.set(k, vezes); else mapa.delete(k);
+    if (vezes.length >= CODIGO_ERROS_MAX) espera = Math.max(espera, vezes[0] + CODIGO_ERROS_JANELA - agora);
+  }
+  return espera;
+}
+
+function marcarCodigoErrado(mapa, chaves, agora = Date.now()) {
+  for (const k of chaves) mapa.set(k, [...(mapa.get(k) || []), agora].slice(-CODIGO_ERROS_MAX));
+  if (mapa.size > 5000) mapa.delete(mapa.keys().next().value);
+}
+
 async function resgatarCodigo(inter) {
   if (!inter.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
     return inter.reply({ flags: 64, content: "🔒 Só quem tem **Gerenciar Servidor** pode ativar um plano." });
@@ -22464,6 +22488,12 @@ async function resgatarCodigo(inter) {
   let codigo = "";
   try { codigo = String(inter.fields.getTextInputValue("codigo") || "").trim(); } catch { /* campo vazio */ }
   if (!codigo) return inter.editReply("Você não digitou nenhum código.");
+  const chaves = [`g:${inter.guildId}`, `u:${inter.user.id}`];
+  const espera = esperaDoCodigo(errosDeCodigo, chaves);
+  if (espera) {
+    return inter.editReply(`⏳ Muitos códigos errados seguidos. Tente de novo em **${Math.ceil(espera / 60000)} min**. ` +
+      "Se você comprou e o código não entra, me chame no servidor de suporte.");
+  }
 
   let r;
   try {
@@ -22474,6 +22504,7 @@ async function resgatarCodigo(inter) {
   }
 
   if (!r?.ok) {
+    marcarCodigoErrado(errosDeCodigo, chaves);
     /* Recusa dizendo QUAL foi o problema: "código inválido" para as duas
        coisas faria quem digitou errado ficar procurando a compra, e quem já
        usou ficar redigitando. */

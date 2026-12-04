@@ -19356,6 +19356,34 @@ process.on("exit", () => {
   verdade("só apaga mensagem minha", /m\.author\?\.id !== euId/.test(idx.slice(idx.indexOf("function avisosVencidos"), idx.indexOf("function painelPrecisaDescer"))));
 }
 
+/* ====== CÓDIGO DE ATIVAÇÃO: NÃO DÁ PARA ADIVINHAR (04/12/2026) ======
+ * O teste "adivinhar o código": 5 erros por hora, por servidor e por pessoa,
+ * e o código sorteado pelo gerador seguro do banco. */
+{
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  const C = carregar(["CODIGO_ERROS_MAX", "CODIGO_ERROS_JANELA", "esperaDoCodigo", "marcarCodigoErrado"]);
+  const mapa = new Map();
+  const t0 = Date.parse("2026-12-04T12:00:00Z");
+  const chaves = ["g:1", "u:9"];
+  for (let i = 0; i < 4; i++) C.marcarCodigoErrado(mapa, chaves, t0 + i * 1000);
+  ok("4 erros: ainda pode tentar", C.esperaDoCodigo(mapa, chaves, t0 + 5000), 0);
+  C.marcarCodigoErrado(mapa, chaves, t0 + 5000);
+  verdade("5 erros: espera", C.esperaDoCodigo(mapa, chaves, t0 + 6000) > 0);
+  verdade("quanto falta é até o primeiro erro sair da janela", C.esperaDoCodigo(mapa, chaves, t0 + 6000) === C.CODIGO_ERROS_JANELA - 6000);
+  ok("passada uma hora do primeiro erro, volta a poder", C.esperaDoCodigo(mapa, chaves, t0 + C.CODIGO_ERROS_JANELA + 1), 0);
+  verdade("a mesma pessoa em outro servidor também espera", (() => {
+    const m = new Map();
+    for (let i = 0; i < 5; i++) C.marcarCodigoErrado(m, [`g:${i}`, "u:7"], t0 + i);
+    return C.esperaDoCodigo(m, ["g:99", "u:7"], t0 + 10) > 0;
+  })());
+  verdade("o resgate confere antes e anota cada erro", /const espera = esperaDoCodigo\(errosDeCodigo, chaves\);/.test(idx) &&
+    /if \(!r\?\.ok\) \{\s*marcarCodigoErrado\(errosDeCodigo, chaves\);/.test(idx));
+  const sql = readFileSync(`${aqui}/../supabase/migracoes/031-codigo-seguro.sql`, "utf8");
+  verdade("o código sai do gerador seguro do banco, sem random()", /extensions\.gen_random_bytes\(8\)/.test(sql) && !/\brandom\(\)/.test(sql.replace(/--.*$/gm, "")));
+  verdade("e só o bot pode criar código", /revoke all on function public\.cyron_criar_codigos[^;]*from public, anon, authenticated/.test(sql) &&
+    /grant execute on function public\.cyron_criar_codigos[^;]*to service_role/.test(sql));
+}
+
 resumiu = true;
 if (falhou.length) {
   console.log(`\n  ${falhou.length} teste(s) falharam de ${passou + falhou.length}:\n`);
