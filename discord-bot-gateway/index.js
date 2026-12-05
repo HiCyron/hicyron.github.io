@@ -29420,7 +29420,7 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   if (oi) {
     usoDaIA.prontas++;
     lembrarConversa(eu, jaConversou, texto, oi.resposta);
-    await falarNoPrivado(msg, { content: oi.resposta });
+    await falarNoPrivado(msg, { content: `${oi.resposta}\n-# ${MARCA_DA_ORIGEM.pronta()} CYRON AI` });
     return "respondeu";
   }
   const comum = semente(texto);
@@ -29428,14 +29428,14 @@ async function responderComIA(msg, texto, agora = Date.now()) {
     usoDaIA.prontas++;
     const resposta = trocarNaLingua(comum.resposta, comum.idioma);
     lembrarConversa(eu, jaConversou, texto, resposta);
-    await falarNoPrivado(msg, cartaDaResposta(resposta));
+    await falarNoPrivado(msg, cartaDaResposta(resposta, null, "pronta"));
     return "respondeu";
   }
   const lembrada = await lembrarDaMemoria(texto);
   if (lembrada) {
     usoDaIA.memoria++;
     lembrarConversa(eu, jaConversou, texto, lembrada.resposta);
-    await falarNoPrivado(msg, cartaDaResposta(lembrada.resposta, lembrada.id));
+    await falarNoPrivado(msg, cartaDaResposta(lembrada.resposta, lembrada.id, "memoria"));
     return "respondeu";
   }
 
@@ -29516,10 +29516,20 @@ function lembrarConversa(eu, historico, texto, resposta) {
   while (conversasDaIA.size > IA_CONVERSAS_MAX) conversasDaIA.delete(conversasDaIA.keys().next().value);
 }
 
+/* A marca embaixo de cada resposta diz de onde ela veio (dono, 05/12/2026:
+   "assim consigo saber se o cache está indo bem"). O texto é o mesmo, CYRON
+   AI, para quem conversa; quem conhece o código lê o emoji:
+   carinha = a IA pensou agora · ⚡ = resposta pronta · 🧠 = da memória. */
+const MARCA_DA_ORIGEM = {
+  ia: () => emojiDaCyron("piscadinha", "🤖"),
+  pronta: () => "⚡",
+  memoria: () => "🧠",
+};
+
 /* A resposta do privado: o texto, a marca e os botões. Com `memoriaId`, ela
    está na memória e ganha 👍/👎 -- o 👎 tira de lá. */
 const NOTA_DA_MEMORIA = "dm:ia-nota:";
-function cartaDaResposta(resposta, memoriaId = null) {
+function cartaDaResposta(resposta, memoriaId = null, origem = "ia") {
   const botoes = [botaoDeSuporte(),
     { type: 2, style: 5, emoji: { name: "🗂️" }, label: "CYRON", url: `${SITE_DO_CYRON}recursos.html` },
     /* Com nome (dono, 05/12/2026): só a carinha, ninguém sabia o que o botão
@@ -29529,7 +29539,7 @@ function cartaDaResposta(resposta, memoriaId = null) {
     botoes.push({ type: 2, style: 2, custom_id: `${NOTA_DA_MEMORIA}${memoriaId}:1`, emoji: { name: "👍" } },
       { type: 2, style: 2, custom_id: `${NOTA_DA_MEMORIA}${memoriaId}:0`, emoji: { name: "👎" } });
   }
-  return { content: `${resposta}\n-# ${emojiDaCyron("piscadinha", "🤖")} CYRON AI`, components: [{ type: 1, components: botoes }] };
+  return { content: `${resposta}\n-# ${(MARCA_DA_ORIGEM[origem] || MARCA_DA_ORIGEM.ia)()} CYRON AI`, components: [{ type: 1, components: botoes }] };
 }
 
 /* ---------------- a memória da IA (cyron_ia_memoria, migração 032) ----------------
