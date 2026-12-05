@@ -282,6 +282,18 @@ export function trocarEmojis(texto, achar, limite = Infinity) {
   return novo.length > limite ? texto : novo;
 }
 
+/* O caminho de volta, para a CYRON reconhecer uma mensagem que ela mesma
+   mandou: "🔔 **Armadilha**" chega no Discord como "<:cy_sino:123> **Armadilha**".
+   Quem procura o "🔔 **" no que leu da sala precisa ler por aqui, senão nunca
+   acha (a agenda deixou de apagar os avisos velhos na repaginada). O comum de
+   cada próprio é o primeiro do mapa (cy_aceno → 👋). Pura. */
+const COMUM_DE = {};
+for (const [comum, nome] of Object.entries(EMOJI_PROPRIO)) if (!(nome in COMUM_DE)) COMUM_DE[nome] = comum;
+export function emojisComuns(texto) {
+  if (!texto || typeof texto !== "string") return texto;
+  return texto.replace(/<a?:(cy_\w+):\d+>/g, (m, nome) => COMUM_DE[nome] || m);
+}
+
 function emojiDoBotao(emoji, achar) {
   if (!emoji || emoji.id || !emoji.name) return emoji;
   const e = achar(nomeDe(emoji.name));
