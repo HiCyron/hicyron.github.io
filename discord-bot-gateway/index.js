@@ -2427,6 +2427,7 @@ function clienteDoWebhook(url) {
    ele atravessa como link para a fala original, igual aos grandes demais. */
 const MAX_ANEXO = 20 * 1024 * 1024;
 const ANEXO_PESADO = 8 * 1024 * 1024;
+const FOLGA_PARA_ANEXO = 200 * 1024 * 1024;
 
 /* Baixa uma vez e reenvia pra todas as salas.
 
@@ -2501,7 +2502,10 @@ async function baixarAnexos(msg) {
        Agora aponta para a fala original, que nao caduca. Nao toca dentro do
        Discord -- nada com esse tamanho toca --, mas leva a pessoa ao video de
        verdade em vez de a um erro. */
-    const semFolga = a.size > ANEXO_PESADO && process.memoryUsage().rss > MEMORIA_PARA_DESENHAR;
+    /* Pesado so' com folga para umas tres copias dele (o download e o envio
+       a cada sala), contando o que ja' esta' em uso. */
+    const semFolga = a.size > ANEXO_PESADO &&
+      semFolgaPara(`anexo de ${Math.round(a.size / 1048576)} MB`, FOLGA_PARA_ANEXO - 3 * (Number(a.size) || 0));
     if (a.size > MAX_ANEXO || soma + a.size > MAX_ANEXO || semFolga) {
       const eVideo = /^video\//i.test(a.contentType || "") || /\.(mp4|webm|mov|mkv)$/i.test(a.name || "");
       const onde = enderecoDaFala(msg);
@@ -2901,7 +2905,7 @@ async function baixarEmoji(e) {
    cai no primeiro emoji sozinho. */
 async function faixaDeEmojis(emojis) {
   const sharp = await carregarSharp();
-  if (!sharp || process.memoryUsage().rss > MEMORIA_PARA_DESENHAR) return null;
+  if (!sharp || semFolgaPara("emojis embaixo")) return null;
   const lado = TAMANHO_DO_EMOJI_EMBAIXO;
   const pecas = [];
   for (const e of emojis) {
@@ -4348,8 +4352,33 @@ function naFilaDeDesenho(f) {
 const MAX_PIXELS_DESENHO = 3_000_000;
 /* Mais que isso vira confete; o resto continua no texto do 📝. */
 const MAX_NUMEROS_NA_IMAGEM = 20;
-/* E acima disto de memoria o botao recusa em vez de arriscar o processo. */
-const MEMORIA_PARA_DESENHAR = 185 * 1024 * 1024;
+/* E acima disto de memoria o botao recusa em vez de arriscar o processo.
+   Era 185 MB: numa maquina de 256, um desenho grande (uns 60 MB) a partir dai
+   passava do teto. Em 05/12/2026 o Fly matou o processo por memoria
+   (oom_killed) com a ultima batida marcando so' 103 MB: o pico veio entre
+   duas batidas. */
+const MEMORIA_PARA_DESENHAR = 165 * 1024 * 1024;
+
+/* 🧯 A CAIXA-PRETA DA MEMORIA. Toda tarefa pesada (desenhar, copiar anexo
+   grande) anota o que e' e quanta memoria havia ao comecar. O Fly mata sem
+   aviso quando a memoria estoura, e o processo nao tem tempo de dizer nada;
+   com a anotacao, a volta diz o que estava rodando na hora. Grava no banco no
+   maximo a cada 5 s, sem esperar (nao atrasa a tarefa). */
+const pesoAgora = { oque: "", mb: 0, quando: 0, gravado: 0 };
+function anotarPeso(oque, rss = process.memoryUsage().rss, agora = Date.now()) {
+  Object.assign(pesoAgora, { oque: String(oque).slice(0, 80), mb: Math.round(rss / 1048576), quando: agora });
+  if (agora - pesoAgora.gravado < 5000) return;
+  pesoAgora.gravado = agora;
+  const nota = JSON.stringify({ oque: pesoAgora.oque, mb: pesoAgora.mb, quando: agora });
+  Promise.resolve().then(() => porAjuste("ultimo_peso", nota)).catch(() => {});
+}
+
+/* Anota e responde se NAO ha' folga para a tarefa. */
+function semFolgaPara(oque, teto = MEMORIA_PARA_DESENHAR) {
+  const rss = process.memoryUsage().rss;
+  anotarPeso(oque, rss);
+  return rss > teto;
+}
 
 /* O processador de imagem so' e' carregado no primeiro clique, nunca na
    partida. Se o binario dele falhar nesta maquina, o bot continua de pe e so'
@@ -12088,7 +12117,7 @@ async function fundoDe(guild) {
 
 async function cartaoDeBoasVindas(member, linguas) {
   const sharp = await carregarSharp();
-  if (!sharp || process.memoryUsage().rss > MEMORIA_PARA_DESENHAR) return null;
+  if (!sharp || semFolgaPara("cartão de boas-vindas")) return null;
   const { naImagem } = saudacoesDoServidor(linguas);
   return await naFilaDeDesenho(async () => {
     const [foto, fundo] = await Promise.all([
@@ -12912,7 +12941,7 @@ async function perfilDe(guild, alvo, servidor, idioma, comEstilo = true) {
   const estilo = comEstilo ? (await perfilGuardado(alvo.id)).estilo : PADRAO_DO_ESTUDIO;
   const sharp = await carregarSharp();
   let imagem = null;
-  if (sharp && process.memoryUsage().rss <= MEMORIA_PARA_DESENHAR) {
+  if (sharp && !semFolgaPara("cartão do /perfil")) {
     imagem = await naFilaDeDesenho(async () => {
       const [foto, fundo] = await Promise.all([
         fotoRedonda(sharp, alvo.displayAvatarURL({ extension: "png", size: 256 })), fundoDoEstilo(estilo, guild)]);
@@ -13674,7 +13703,7 @@ async function desenharPodio(sharp, { lugares, fundo }, fontfile = FONTE_DA_IMAG
 async function imagemDoPodio(guild, top3, pontos, semana) {
   if (!top3.length) return null;
   const sharp = await carregarSharp();
-  if (!sharp || process.memoryUsage().rss > MEMORIA_PARA_DESENHAR) return null;
+  if (!sharp || semFolgaPara("pódio do ranking")) return null;
   return await naFilaDeDesenho(async () => {
     const fonte = await fonteDoDesenho(FONTE_DA_IMAGEM);
     const lugares = [];
@@ -17294,7 +17323,7 @@ async function usarHeroi(userId, id) {
    redesenha. Sem processador de imagem: null. */
 async function cardDoPainel(chave, desenhar) {
   if (cardsDoPainel.has(chave)) return cardsDoPainel.get(chave);
-  if (process.memoryUsage().rss > MEMORIA_PARA_DESENHAR) return null;
+  if (semFolgaPara("card do painel")) return null;
   const sharp = await carregarSharp();
   if (!sharp) return null;
   const img = await naFilaDeDesenho(() => desenhar(sharp)).catch((e) => {
@@ -18925,7 +18954,7 @@ async function fotosDosLutadores(estado) {
 
 /* O quadro de agora, se a maquina aguentar; senao null (barras em texto). */
 async function cartazDoDuelo(estado) {
-  if (process.memoryUsage().rss > MEMORIA_PARA_DESENHAR) return null;
+  if (semFolgaPara("cartaz do duelo")) return null;
   const sharp = await carregarSharp();
   if (!sharp) return null;
   const [a, b] = estado.lutadores;
@@ -19319,7 +19348,7 @@ async function desenharHabilidades(sharp, { p, nivel, escolha = {}, rot = ROTULO
 }
 
 async function fichaDoPersonagem(dados) {
-  if (process.memoryUsage().rss > MEMORIA_PARA_DESENHAR) return null;
+  if (semFolgaPara("ficha do personagem")) return null;
   const sharp = await carregarSharp();
   if (!sharp) return null;
   return await naFilaDeDesenho(() => desenharFicha(sharp, dados)).catch((e) => {
@@ -28031,7 +28060,7 @@ async function cliqueVerNaImagem(inter, buscar = fetch) {
   }
   /* Antes de abrir a imagem, e nao depois: descompactar com a memoria ja'
      alta e' exatamente como o processo morre. */
-  if (process.memoryUsage().rss > MEMORIA_PARA_DESENHAR) {
+  if (semFolgaPara("imagem traduzida")) {
     return aviso({ title: "⏳ Estou ocupada agora", description: "Tente de novo em um minuto." });
   }
   const sharp = await carregarSharp();
@@ -32680,8 +32709,21 @@ function fraseDaMemoria(mb) {
     return `A última batida marcava **${mb} MB de ${TETO_MEMORIA}** (${pct}%) — apertado, ` +
       "mas não colado no teto. Memória é suspeita, não é conclusão.";
   }
-  return `**Não foi memória**: a última batida marcava só **${mb} MB de ${TETO_MEMORIA}** (${pct}%). ` +
-    "Procure noutro lugar — a máquina pode ter sido movida pelo Fly, ou o processo caiu por outra causa.";
+  /* Folgada NÃO descarta a memória: a batida é de 2 em 2 minutos, e um pico
+     no meio não aparece nela (05/12/2026: 103 MB na batida e o Fly matou por
+     memória 44 s depois). Quem diz o que pesava é a caixa-preta (fraseDoPeso). */
+  return `A última batida marcava **${mb} MB de ${TETO_MEMORIA}** (${pct}%), mas ela é de 2 em 2 minutos: ` +
+    "um pico de memória entre uma batida e outra não aparece nela. O estado da máquina no Fly diz se foi (oom_killed).";
+}
+
+/* O que a caixa-preta viu logo antes da queda. Pura. */
+function fraseDoPeso(peso, ultimaBatida, agora = Date.now()) {
+  if (!peso?.oque || !peso.quando) return "";
+  /* Só vale se foi depois da última batida (ou bem perto dela): coisa velha não explica a queda de agora. */
+  if (ultimaBatida && peso.quando < ultimaBatida - 30000) return "";
+  if (agora - peso.quando > 15 * 60 * 1000) return "";
+  return `\n\n🧯 **Na hora, a última tarefa pesada foi: ${peso.oque}** (começou com ${peso.mb} MB, ` +
+    `${Math.max(0, Math.round((agora - peso.quando) / 1000))} s antes de eu voltar).`;
 }
 
 /* ---------------- O ouvido: eu ainda escuto o Discord? ----------------
@@ -32931,6 +32973,10 @@ async function publicarNovidadesNoSuporte(agora = Date.now()) {
   return entregue && itens.length > 0;
 }
 
+function lerPeso(texto) {
+  try { const p = JSON.parse(String(texto || "")); return p && typeof p === "object" ? p : null; } catch { return null; }
+}
+
 async function contarQueVoltei() {
   const guardado = await ajustes().catch(() => ({}));
   const antes = Number(guardado["visto"]) || 0;
@@ -32988,7 +33034,7 @@ async function contarQueVoltei() {
         ? "O processo anterior não se despediu: a última batida foi há " +
           `${Math.round(parado / 1000)}s e elas são de ${BATIDA / 1000} em ${BATIDA / 1000}s.\n\n` +
           "Quem clicou em algo nesse intervalo viu **“não respondeu a tempo”**.\n\n" +
-          fraseDaMemoria(mbAntes)
+          fraseDaMemoria(mbAntes) + fraseDoPeso(lerPeso(guardado["ultimo_peso"]), antes)
         : despediu
           ? "Publicação: o processo anterior se despediu antes de sair, então isto foi " +
             "troca de versão e não queda. Ninguém perdeu clique fora do instante da troca."
