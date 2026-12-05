@@ -29107,7 +29107,6 @@ function roteiroDaIA({ convite = "", conta = "", suporte = "", beta = "" } = {})
     .replaceAll("{preco_alianca}", preco("alianca"))
     .replaceAll("{beta}", beta)
     .trim();
-  const planos = { gratis: "grátis", pago: "Pro e Aliança", ambos: "grátis, e mais no pago" };
   /* Os que saem da lista "/" vão pelo caminho no painel; os do mesmo botão
      (abraço, beijo...) numa linha só. */
   const jaFoi = new Map();
@@ -29134,24 +29133,6 @@ function roteiroDaIA({ convite = "", conta = "", suporte = "", beta = "" } = {})
     const en = c.nameLocalizations?.["en-US"];
     comandos.push(`- /${c.name}${en && en !== c.name ? ` (EN /${en})` : ""}${adm}: ${pt(c.description)}`);
   }
-  const custo = (e) => (ESPACOS[e].energia ? `${ESPACOS[e].energia} de energia` : "sem custo");
-  const duelo = [
-    "O Duelo é uma luta em turnos entre heróis da história, numa mensagem do canal que se edita a cada jogada. " +
-      "/cyron → Diversão → Duelo abre o seu painel (Heróis, Habilidades, Ranking e o botão Duelar, que publica um desafio aberto no canal); " +
-      "Desafiar alguém desafia uma pessoa; no desafio dá para treinar contra mim.",
-    `Cada um começa com ${DUELO_VIDA} de vida e ${DUELO_ENERGIA_INICIAL} de energia e ganha ${DUELO_ENERGIA_TURNO} de energia por vez (no máximo ${DUELO_ENERGIA_MAX}). ` +
-      `Quatro habilidades: básica (${custo("basica")}), defesa (${custo("defesa")}), especial (${custo("especial")}) e suprema (${custo("suprema")}, só a partir do turno ${ESPACOS.suprema.aPartirDoTurno}). ` +
-      `Cada vez dura ${DUELO_TEMPO / 1000} segundos: sem jogar, sai a básica, e ${DUELO_AUSENCIAS} vezes seguidas sem jogar é W.O. ` +
-      `A partir da jogada ${DUELO_MORTE_SUBITA}, a arena tira vida dos dois a cada vez, e cada vez mais.`,
-    /* Efeitos e XP sairam daqui: vao junto so' com pergunta sobre o duelo
-       (dueloCitado), como a ficha dos herois. Sao ~250 tokens que toda
-       pergunta pagava -- e o roteiro tinha batido no teto. */
-    `Patente, pelas vitórias somadas de todos os heróis, mostrada no /perfil: ${PATENTES.map((p) => `${p.nome} (${p.min})`).join(", ")}. Perder não rebaixa.`,
-    /* So' os nomes: o titulo de cada um (O Conquistador...) custava ~50 tokens
-       em TODA pergunta, e quando a conversa cita um heroi, golpesCitados ja'
-       manda a ficha dele inteira. */
-    `Heróis: ${PERSONAGENS.map((p) => p.nome).join("; ")}.`,
-  ];
   return [
     QUEM_SOU,
     "",
@@ -29169,16 +29150,17 @@ function roteiroDaIA({ convite = "", conta = "", suporte = "", beta = "" } = {})
     `NO PAINEL /cyron (área → botão; até ${LIMPEZA_DA_LISTA.slice(8, 10)}/${LIMPEZA_DA_LISTA.slice(5, 7)} também pelo /comando antigo)`,
     ...noPainel,
     "",
-    "O QUE EU FAÇO (resumo; o detalhe da função que a pessoa cita vem junto com a pergunta)",
-    /* O caminho sem os emojis e sem o "/cyron →" (a seção do painel, acima, já
-       diz onde fica): cada letra conta, e o roteiro vai em toda pergunta. */
-    ...doCliente().map((r) => `- ${r.nome.pt} [${planos[r.plano] || r.plano}] (${r.como.pt.replace(/\p{Extended_Pictographic}\uFE0F?\s?/gu, "").replace(/^\/cyron → /, "").trim()}): ${primeiraFrase(r.oque.pt)}`),
+    /* Só os nomes (dono, 05/12/2026: "otimizar o custo de token"). O resumo de
+       cada função eram ~2.500 tokens em TODA mensagem, até num "oi". O texto
+       inteiro da função que a pessoa cita vai junto com a pergunta
+       (funcoesCitadas), e o painel, acima, já diz onde fica cada botão. */
+    "O QUE EU FAÇO (só os nomes; o detalhe da função que a pessoa cita vem junto com a pergunta, em \"Para consulta\")",
+    doCliente().map((r) => r.nome.pt).join(" · "),
     "",
     "DÚVIDAS COMUNS",
     ...DUVIDAS.map(([p, r]) => `- ${p}: ${trocar(r)}`),
     "",
-    "DUELO",
-    ...duelo,
+    "DUELO: luta em turnos entre heróis da história (/cyron → Diversão → Duelo). As regras vêm junto quando a pergunta é sobre ele.",
     "",
     `LINKS: site ${SITE_DO_CYRON} · funções ${SITE_DO_CYRON}recursos.html · passo a passo ${SITE_DO_CYRON}passos.html · ` +
       `privacidade ${SITE_DO_CYRON}privacidade.html · instalar ${convite || "(no servidor de suporte)"} · suporte ${suporte || "(no site)"}`,
@@ -29208,6 +29190,30 @@ function roteiroAtual() {
   return roteiroGuardado.texto;
 }
 
+/* O resumo do duelo (vida, energia, habilidades, patentes, heróis). Saiu do
+   roteiro fixo (dono, 05/12/2026: "otimizar o custo de token"): vai junto só
+   quando a conversa é sobre o duelo, com o detalhe. Pura. */
+function regrasDoDuelo() {
+  const custo = (e) => (ESPACOS[e].energia ? `${ESPACOS[e].energia} de energia` : "sem custo");
+  return [
+    "O Duelo é uma luta em turnos entre heróis da história, numa mensagem do canal que se edita a cada jogada. " +
+      "/cyron → Diversão → Duelo abre o seu painel (Heróis, Habilidades, Ranking e o botão Duelar, que publica um desafio aberto no canal); " +
+      "Desafiar alguém desafia uma pessoa; no desafio dá para treinar contra mim.",
+    `Cada um começa com ${DUELO_VIDA} de vida e ${DUELO_ENERGIA_INICIAL} de energia e ganha ${DUELO_ENERGIA_TURNO} de energia por vez (no máximo ${DUELO_ENERGIA_MAX}). ` +
+      `Quatro habilidades: básica (${custo("basica")}), defesa (${custo("defesa")}), especial (${custo("especial")}) e suprema (${custo("suprema")}, só a partir do turno ${ESPACOS.suprema.aPartirDoTurno}). ` +
+      `Cada vez dura ${DUELO_TEMPO / 1000} segundos: sem jogar, sai a básica, e ${DUELO_AUSENCIAS} vezes seguidas sem jogar é W.O. ` +
+      `A partir da jogada ${DUELO_MORTE_SUBITA}, a arena tira vida dos dois a cada vez, e cada vez mais.`,
+    /* Efeitos e XP sairam daqui: vao junto so' com pergunta sobre o duelo
+       (dueloCitado), como a ficha dos herois. Sao ~250 tokens que toda
+       pergunta pagava -- e o roteiro tinha batido no teto. */
+    `Patente, pelas vitórias somadas de todos os heróis, mostrada no /perfil: ${PATENTES.map((p) => `${p.nome} (${p.min})`).join(", ")}. Perder não rebaixa.`,
+    /* So' os nomes: o titulo de cada um (O Conquistador...) custava ~50 tokens
+       em TODA pergunta, e quando a conversa cita um heroi, golpesCitados ja'
+       manda a ficha dele inteira. */
+    `Heróis: ${PERSONAGENS.map((p) => p.nome).join("; ")}.`,
+  ].join("\n");
+}
+
 /* O detalhe do duelo: os efeitos e a conta do XP. Vai junto so' quando a
    conversa e' sobre o duelo -- o roteiro fixo leva o resumo. Pura. */
 function detalheDoDuelo() {
@@ -29224,7 +29230,7 @@ function detalheDoDuelo() {
 const FALA_DO_DUELO = /duel|duelo|herói|heroi|hero|habilidad|skill|efeit|effect|\bxp\b|n[ií]vel|level|codex|c[oó]dex|treino|train|atordo|queim|escudo|esquiv|perfur|dren|confund|prepar|energia|energy|equipar|equip|suprema|especial/i;
 
 function dueloCitado(texto) {
-  return FALA_DO_DUELO.test(String(texto || "")) ? detalheDoDuelo() : "";
+  return FALA_DO_DUELO.test(String(texto || "")) ? `${regrasDoDuelo()}\n${detalheDoDuelo()}` : "";
 }
 
 /* Os golpes dos herois que a conversa cita (pelo nome do heroi ou de uma
@@ -29258,6 +29264,9 @@ function golpesCitados(texto, max = 3) {
 const PALAVRAS_QUE_NAO_DIZEM_NADA = new Set(["para", "with", "your", "from", "como", "cada", "todo", "toda", "todas", "todos",
   "sobre", "that", "this", "what", "have", "does", "quando", "onde", "qual", "quais", "porque", "mais", "pelo", "pela",
   "isso", "esse", "essa", "cyron", "funciona", "work", "works"]);
+/* Em que plano a função citada está: saiu da lista de nomes do roteiro fixo
+   e vem aqui, junto com o detalhe. */
+const PLANO_NA_CONSULTA = { gratis: "grátis", pago: "Pro e Aliança", ambos: "grátis, e mais no pago" };
 function funcoesCitadas(texto, max = 3) {
   const palavras = (s) => new Set(String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4 && !PALAVRAS_QUE_NAO_DIZEM_NADA.has(w)).map((w) => w.slice(0, 6)));
@@ -29271,7 +29280,7 @@ function funcoesCitadas(texto, max = 3) {
     .filter((x) => x.pontos > 0)
     .sort((a, b) => b.pontos - a.pontos)
     .slice(0, max)
-    .map(({ r }) => `${r.nome.pt} (${r.como.pt}): ${r.oque.pt}`)
+    .map(({ r }) => `${r.nome.pt} [${PLANO_NA_CONSULTA[r.plano] || r.plano}] (${r.como.pt}): ${r.oque.pt}`)
     .join("\n");
 }
 
