@@ -13022,7 +13022,7 @@ function conferirCartao(onde, embed, componentes = []) {
     "IA_RESPOSTA_MAX", "IA_FILA_MAX", "IA_CONVERSAS_MAX", "IA_TRADUZIR", "HOSTS_DA_IA", "conversasDaIA", "perguntasHoje",
     "usoDaIA", "chaveDaIA", "tetoDaIA", "COMECOS_DE_PERGUNTA", "parecePergunta", "vaiParaAIA",
     "GOLPES_DO_MENU_DE_CONTEXTO", "roteiroDaIA", "primeiraFrase", "roteiroGuardado", "roteiroAtual", "OUTROS_NOMES_DOS_HEROIS",
-    "golpesCitados", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA",
+    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA",
     "conferirChaveDaIA", "janelaDaIA", "iaPronta", "TRADUZIR_A_PERGUNTA"]);
   /* A instalação na conta liga na partida (ligarNaConta); aqui ela começa
      desligada, como num bot que ainda não conseguiu falar com o Discord. */
@@ -13059,8 +13059,11 @@ function conferirCartao(onde, embed, componentes = []) {
   }
   verdade("o /admin (do dono) fica fora do roteiro", !/\/admin\b/.test(roteiro));
   verdade("os preços são os de verdade", roteiro.includes("R$ 9,90 ou US$ 2 por mês") && roteiro.includes("R$ 19,90 ou US$ 4 por mês"));
-  verdade("os números do duelo vêm do código", roteiro.includes(`${DUELO_VIDA} de vida`) &&
-    roteiro.includes(`${ESPACOS.suprema.energia} de energia`) && PERSONAGENS.every((p) => roteiro.includes(p.nome)));
+  /* O duelo saiu do roteiro fixo (05/12/2026): vai junto só quando a conversa é sobre ele. */
+  const regras = IA.dueloCitado("como funciona o duelo?");
+  verdade("os números do duelo vêm do código", regras.includes(`${DUELO_VIDA} de vida`) &&
+    regras.includes(`${ESPACOS.suprema.energia} de energia`) && PERSONAGENS.every((p) => regras.includes(p.nome)));
+  verdade("e o roteiro fixo não carrega mais as regras do duelo", !roteiro.includes(`${DUELO_VIDA} de vida`) && IA.dueloCitado("oi") === "");
   verdade("as 20 línguas estão lá", LINGUAS_MENU.every((l) => roteiro.includes(l[3] || l[1])));
   verdade("nenhum {marcador} ficou sem trocar", !/\{(convite|suporte|site|contato|preco_pro|preco_alianca|beta)\}/.test(roteiro));
   verdade("o link de instalação e o do suporte entram", roteiro.includes("client_id=1") && roteiro.includes("https://discord.gg/suporte"));
@@ -13068,7 +13071,10 @@ function conferirCartao(onde, embed, componentes = []) {
   /* O plano grátis da Groq aceita 8 mil tokens por minuto, e o roteiro vai em
      toda pergunta. ~3,3 letras por token em português, com folga. */
   const tokens = Math.ceil(roteiro.length / 3.3);
-  verdade(`o roteiro cabe no plano grátis (${roteiro.length} letras, ~${tokens} tokens; teto 5200)`, tokens <= 5200);
+  /* Era ~5.400 tokens em toda mensagem, até num "oi" (dono, 05/12/2026: "otimizar o
+     custo de token"). A lista longa das funções e o duelo vão só quando a pergunta cita. */
+  verdade(`o roteiro fixo é enxuto (${roteiro.length} letras, ~${tokens} tokens; teto 2900)`, tokens <= 2900);
+  verdade("a função citada vem com o plano dela (saiu da lista de nomes)", /^Salas espelhadas por idioma \[Pro e Aliança\]/.test(IA.funcoesCitadas("como funcionam as salas espelhadas?")));
   /* Todo link que a IA vê no roteiro é um que ela pode mandar. */
   const linksDoRoteiro = [...roteiro.matchAll(/https?:\/\/[^\s)]+/g)].map((m) => new URL(m[0]).hostname);
   verdade("todo link do roteiro passa no filtro da resposta",
