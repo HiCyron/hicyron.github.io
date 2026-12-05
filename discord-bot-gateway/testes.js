@@ -225,6 +225,9 @@ globalThis.emojisComuns = (await import("./emojis-cyron.js")).emojisComuns;
 Object.assign(globalThis, await import("./respostas-prontas.js"));
 globalThis.eventoDoJogo = (await import("./eventos-jogo.js")).eventoDoJogo;
 globalThis.NOMES_DOS_EVENTOS = (await import("./eventos-jogo.js")).NOMES_DOS_EVENTOS;
+/* A ficha do Urso (herois.js): a IA do privado a manda junto quando a conversa cita a armadilha. */
+globalThis.heroisDoUrso = (await import("./herois.js")).heroisDoUrso;
+globalThis.dicasDoUrso = (await import("./herois.js")).dicasDoUrso;
 Object.assign(globalThis, carregar(["comoFunciona"]));
 /* Os nomes no estilo do ranking ("・⚙️┊cyron"): a CYRON acha as salas dela
    pelos dois jeitos, e as funções que buscam sala pelo nome usam isto. */
@@ -13025,7 +13028,7 @@ function conferirCartao(onde, embed, componentes = []) {
     "IA_RESPOSTA_MAX", "IA_FILA_MAX", "IA_CONVERSAS_MAX", "IA_TRADUZIR", "HOSTS_DA_IA", "conversasDaIA", "perguntasHoje",
     "usoDaIA", "chaveDaIA", "tetoDaIA", "COMECOS_DE_PERGUNTA", "parecePergunta", "vaiParaAIA",
     "GOLPES_DO_MENU_DE_CONTEXTO", "roteiroDaIA", "primeiraFrase", "roteiroGuardado", "fraseDoBeta", "linksDoRoteiro", "trocarNaLingua", "roteiroAtual", "versaoDoRoteiro", "OUTROS_NOMES_DOS_HEROIS",
-    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "DIGITANDO_MIN", "DIGITANDO_MAX", "tempoDigitando", "digitarUmPouco", "lembrarConversa", "MARCA_DA_ORIGEM", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
+    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "eventoDoJogoCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "DIGITANDO_MIN", "DIGITANDO_MAX", "tempoDigitando", "digitarUmPouco", "lembrarConversa", "MARCA_DA_ORIGEM", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "respostaQueServe", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
     "conferirChaveDaIA", "janelaDaIA", "iaPronta", "TRADUZIR_A_PERGUNTA"]);
   /* A instalação na conta liga na partida (ligarNaConta); aqui ela começa
      desligada, como num bot que ainda não conseguiu falar com o Discord. */
@@ -13054,6 +13057,7 @@ function conferirCartao(onde, embed, componentes = []) {
   const roteiro = IA.roteiroDaIA({ convite: "https://discord.com/oauth2/authorize?client_id=1", suporte: "https://discord.gg/suporte", beta: "" });
   verdade("o roteiro diz quem ela é e as regras", roteiro.startsWith(roteiroJs.QUEM_SOU) && roteiroJs.REGRAS.every((r) => roteiro.includes(r)));
   verdade("e ensina a resposta de quando é texto para traduzir", roteiro.includes(IA.IA_TRADUZIR));
+  verdade("sem saber do jogo ou do servidor, manda para quem sabe (dono ou ADMs, R4/R5)", /quem sabe é o dono do servidor ou os ADMs \(na aliança, R4\/R5\)/.test(roteiro));
   for (const r of doCliente()) verdade(`o roteiro sabe da função "${r.nome.pt}"`, roteiro.includes(r.nome.pt));
   for (const c of GLOBAIS_DO_CYRON.filter((x) => x.name !== "admin")) {
     /* Os que saem da lista "/" vão pelo caminho no painel. */
@@ -13093,6 +13097,14 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("em inglês também (levels)", IA.funcoesCitadas("how do levels work").includes("Níveis, /perfil e cargos por nível"));
   verdade("pelo comando (/boas-vindas)", IA.funcoesCitadas("o /boas-vindas aceita gif?").includes("Boas-vindas com foto"));
   ok("conversa fiada não traz função nenhuma", IA.funcoesCitadas("obrigado"), "");
+  verdade("o Urso citado traz a ficha conferida", IA.eventoDoJogoCitado("Como funciona essa armadilha?").includes("volta a cada 2 dias"));
+  verdade("o Castelo traz a ficha do Castelo", IA.eventoDoJogoCitado("e a batalha do castelo?").startsWith("Batalha do Castelo (evento do Kingshot)"));
+  ok("o duelo da CYRON não é evento do jogo", IA.eventoDoJogoCitado("como funciona o duelo?"), "");
+  ok("conversa fiada não traz evento", IA.eventoDoJogoCitado("obrigado"), "");
+  verdade("resposta de verdade serve para a memória", IA.respostaQueServe("Abra o /cyron, vá em Eventos e toque em Criar evento. Escolha o horário e eu aviso todo mundo antes."));
+  for (const r of ["Oi! Eu sou a CYRON. Como posso te ajudar com a configuração ou uso da CYRON no Discord?", "Não sei isso, fale com o suporte do servidor da CYRON por favor, eles ajudam.", "Ok!"]) {
+    verdade(`não-resposta fica fora da memória: "${r.slice(0, 30)}…"`, !IA.respostaQueServe(r));
+  }
   ok("o resumo é a primeira frase", IA.primeiraFrase("Uma coisa. Outra coisa."), "Uma coisa.");
   verdade("e cada golpe vem com o que faz", IA.golpesCitados("Alexandre").includes(descricaoDaHabilidade(PERSONAGENS[0].kit.basica[0])));
 
@@ -13222,7 +13234,7 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("a resposta da memória tem 👍 e 👎", ["dm:ia-nota:7:1", "dm:ia-nota:7:0"].every((id) =>
     falado.at(-1).components[0].components.some((c) => c.custom_id === id)));
   naMemoria = null;
-  fila.push(resposta(200, { choices: [{ message: { content: "Abra o painel e ligue a agenda." } }] }));
+  fila.push(resposta(200, { choices: [{ message: { content: "Abra o /cyron, vá em Eventos e toque em Criar evento. Escolha o dia e a hora, e eu aviso todo mundo antes." } }] }));
   guardadas.length = 0;
   await IA.responderComIA(dm("u-nova"), "como ligo a agenda do jogo?");
   ok("primeira pergunta geral: a resposta da IA vai para a memória", guardadas.map(([c, , p]) => [c, p]),
@@ -13235,6 +13247,13 @@ function conferirCartao(onde, embed, componentes = []) {
   fila.push(resposta(200, { choices: [{ message: { content: "Fale com o suporte." } }] }));
   await IA.responderComIA(dm("u-num"), "meu servidor 1234 não liga a agenda?");
   ok("pergunta com número não vai para a memória", guardadas.length, 0);
+  /* A Armadilha do Urso (05/12/2026): a IA devolveu "como posso te ajudar?",
+     e a não-resposta foi para a memória. */
+  fila.push(resposta(200, { choices: [{ message: { content: "Oi! Eu sou a CYRON. Como posso te ajudar com a configuração ou uso da CYRON no Discord?" } }] }));
+  await IA.responderComIA(dm("u-urso"), "Como funciona essa armadilha?");
+  ok("não-resposta não vai para a memória", guardadas.length, 0);
+  verdade("e a pergunta do Urso leva a ficha dele para a IA", /Armadilha do Urso \(Bear Trap\)/.test(chamadas.at(-1).corpo.messages.at(-1).content) &&
+    /30 minutos/.test(chamadas.at(-1).corpo.messages.at(-1).content));
 
   /* 👍/👎 */
   const notas = [];
@@ -13296,7 +13315,7 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("a conversa não vai ao banco", !/sbPost\([^)]*conversasDaIA/.test(idxIA));
   verdade("só a memória grava, e só a primeira pergunta geral (sem nome nem ID)",
     (idxIA.match(/sbPost\("cyron_ia/g) || []).length === 1 &&
-    /const memoriaId = !historico\.length && podeGuardar\(texto\) \? await guardarNaMemoria\(texto, resposta\) : null;/.test(idxIA));
+    /const memoriaId = !historico\.length && podeGuardar\(texto\) && respostaQueServe\(resposta\)\s*\? await guardarNaMemoria\(texto, resposta\) : null;/.test(idxIA));
   const priv = readFileSync(`${aqui}/../cyron/privacidade.html`, "utf8");
   verdade("a privacidade conta que a pergunta vai para a Groq", /Groq/.test(priv) && /30 minutos/.test(priv));
 }
