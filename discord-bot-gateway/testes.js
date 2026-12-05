@@ -19527,6 +19527,49 @@ process.on("exit", () => {
   ok("e a memória vai em MB", JSON.parse(gravou[0][1]).mb, 150);
 }
 
+/* ====== AS FALAS QUE CHEGARAM COM O BOT REINICIANDO (05/12/2026: a do AlmightyGod707 sumiu na publicação) ====== */
+{
+  const nomes = ["ondeMoraAFala", "client", "servidorDoGuild", "planoDe", "canaisEspelho", "replicasDoIdioma", "sb", "aoChegarMensagem"];
+  const antes = Object.fromEntries(nomes.map((n) => [n, globalThis[n]]));
+  globalThis.ondeMoraAFala = new Map([["107", new Map()]]);
+  const R = carregar(["FALAS_PERDIDAS_JANELA", "FALAS_PERDIDAS_MAX", "falasPerdidas", "recuperarFalasPerdidas"]);
+  const SUBIU = 1_800_000_000_000;
+  const fala = (id, ha, extra = {}) => ({ id, createdTimestamp: SUBIU - ha, author: { id: "u" + id }, content: "oi " + id, ...extra });
+  const lidas = [
+    fala("106", 60000), fala("101", 5 * 60000), fala("102", 4 * 60000, { author: { id: "b", bot: true } }),
+    fala("103", 3 * 60000, { webhookId: "w" }), fala("104", 2 * 60000, { system: true }), fala("105", 20 * 60000),
+    fala("107", 90000), fala("108", -5000), fala("109", 30000),
+  ];
+  ok("só fala de gente, na janela, antes de subir, que ninguém espelhou, na ordem em que foi escrita",
+    R.falasPerdidas(lidas, new Set(["109"]), SUBIU - R.FALAS_PERDIDAS_JANELA, SUBIU).map((m) => m.id), ["101", "106"]);
+  ok("no máximo as últimas de cada sala",
+    R.falasPerdidas(lidas, new Set(), SUBIU - R.FALAS_PERDIDAS_JANELA, SUBIU, 1).map((m) => m.id), ["109"]);
+
+  const atendidas = [];
+  let perguntou = "";
+  const canal = (msgs) => ({ messages: { fetch: async () => new Map(msgs.map((m) => [m.id, m])) } });
+  globalThis.client = { guilds: { cache: new Map([["g", { id: "g", name: "Reino", channels: { cache: new Map([
+    ["c1", canal(lidas)], ["c2", canal([fala("201", 60000)])]]) } }]]) } };
+  globalThis.servidorDoGuild = async () => ({ id: "s" });
+  globalThis.planoDe = () => "pago";
+  globalThis.canaisEspelho = async () => [{ canal_id: "c1" }, { canal_id: "c2" }];
+  globalThis.replicasDoIdioma = async () => [{ canal_id: "c1" }];
+  globalThis.sb = async (q) => { perguntou += q + "\n"; return q.includes("201") ? null : [{ msg_id: "106" }, { msg_id: "109" }]; };
+  globalThis.aoChegarMensagem = async (m) => { atendidas.push(m.id); };
+  ok("a fala perdida passa pelo caminho de sempre; a já espelhada e a sala sem resposta do banco ficam",
+    [await R.recuperarFalasPerdidas(SUBIU), atendidas], [1, ["101"]]);
+  verdade("pergunta ao banco quais já foram espelhadas", /discord_fala_espelhada\?msg_id=in\.\(101,106,109\)/.test(perguntou));
+  atendidas.length = 0;
+  globalThis.planoDe = () => "gratis";
+  ok("servidor sem espelho (plano grátis): nada", [await R.recuperarFalasPerdidas(SUBIU), atendidas.length], [0, 0]);
+  Object.assign(globalThis, antes);
+
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("o Discord e a recuperação chegam pelo mesmo caminho", /client\.on\("messageCreate", aoChegarMensagem\);/.test(idx));
+  verdade("ao subir, a recuperação roda com a hora em que subi",
+    /client\.once\("clientReady"[^]{0,2500}const subiuEm = Date\.now\(\);\s*setTimeout\(\(\) => recuperarFalasPerdidas\(subiuEm\)/.test(idx));
+}
+
 resumiu = true;
 if (falhou.length) {
   console.log(`\n  ${falhou.length} teste(s) falharam de ${passou + falhou.length}:\n`);
