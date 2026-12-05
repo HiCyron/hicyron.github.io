@@ -29420,6 +29420,7 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   if (oi) {
     usoDaIA.prontas++;
     lembrarConversa(eu, jaConversou, texto, oi.resposta);
+    await digitarUmPouco(msg, oi.resposta);
     await falarNoPrivado(msg, { content: `${oi.resposta}\n-# ${MARCA_DA_ORIGEM.pronta()} CYRON AI` });
     return "respondeu";
   }
@@ -29428,6 +29429,7 @@ async function responderComIA(msg, texto, agora = Date.now()) {
     usoDaIA.prontas++;
     const resposta = trocarNaLingua(comum.resposta, comum.idioma);
     lembrarConversa(eu, jaConversou, texto, resposta);
+    await digitarUmPouco(msg, resposta);
     await falarNoPrivado(msg, cartaDaResposta(resposta, null, "pronta"));
     return "respondeu";
   }
@@ -29435,6 +29437,7 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   if (lembrada) {
     usoDaIA.memoria++;
     lembrarConversa(eu, jaConversou, texto, lembrada.resposta);
+    await digitarUmPouco(msg, lembrada.resposta);
     await falarNoPrivado(msg, cartaDaResposta(lembrada.resposta, lembrada.id, "memoria"));
     return "respondeu";
   }
@@ -29504,6 +29507,23 @@ async function responderComIA(msg, texto, agora = Date.now()) {
      respondeu, mas a pessoa ainda pode pedir a traducao do que mandou. */
   await falarNoPrivado(msg, cartaDaResposta(resposta, memoriaId));
   return "respondeu";
+}
+
+/* O "digitando..." também nas respostas prontas e nas da memória (dono,
+   05/12/2026: "acho legal"). Curto: o bastante para parecer gente, sem fazer
+   ninguém esperar -- um "oi" leva menos de um segundo; a resposta mais longa,
+   pouco mais de dois. */
+const DIGITANDO_MIN = 600;
+const DIGITANDO_MAX = 2200;
+function tempoDigitando(texto) {
+  return Math.min(DIGITANDO_MAX, DIGITANDO_MIN + String(texto || "").length * 6);
+}
+function esperarDigitando(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+async function digitarUmPouco(msg, texto) {
+  msg.channel?.sendTyping?.()?.catch?.(() => {});
+  await esperarDigitando(tempoDigitando(texto));
 }
 
 /* A conversa lembrada por 30 minutos (só na memória do bot): a IA precisa do

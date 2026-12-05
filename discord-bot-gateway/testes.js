@@ -13025,7 +13025,7 @@ function conferirCartao(onde, embed, componentes = []) {
     "IA_RESPOSTA_MAX", "IA_FILA_MAX", "IA_CONVERSAS_MAX", "IA_TRADUZIR", "HOSTS_DA_IA", "conversasDaIA", "perguntasHoje",
     "usoDaIA", "chaveDaIA", "tetoDaIA", "COMECOS_DE_PERGUNTA", "parecePergunta", "vaiParaAIA",
     "GOLPES_DO_MENU_DE_CONTEXTO", "roteiroDaIA", "primeiraFrase", "roteiroGuardado", "fraseDoBeta", "linksDoRoteiro", "trocarNaLingua", "roteiroAtual", "versaoDoRoteiro", "OUTROS_NOMES_DOS_HEROIS",
-    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "lembrarConversa", "MARCA_DA_ORIGEM", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
+    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "DIGITANDO_MIN", "DIGITANDO_MAX", "tempoDigitando", "digitarUmPouco", "lembrarConversa", "MARCA_DA_ORIGEM", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
     "conferirChaveDaIA", "janelaDaIA", "iaPronta", "TRADUZIR_A_PERGUNTA"]);
   /* A instalação na conta liga na partida (ligarNaConta); aqui ela começa
      desligada, como num bot que ainda não conseguiu falar com o Discord. */
@@ -13178,6 +13178,10 @@ function conferirCartao(onde, embed, componentes = []) {
   globalThis.rpc = async (fn, corpo) => { rpcs.push([fn, corpo]); return fn === "cyron_ia_lembrar" ? (naMemoria ? [naMemoria] : []) : null; };
   globalThis.sbPost = async (caminho, linha, prefer) => { guardadas.push([caminho, linha, prefer]); return [{ id: 99, ...linha }]; };
 
+  /* O "digitando..." das prontas: de mentira aqui, para o teste não esperar. */
+  const esperas = [];
+  globalThis.esperarDigitando = async (ms) => { esperas.push(ms); };
+
   /* As respostas prontas (dono, 05/12/2026: "gostaria que ela nem gastasse token"). */
   let antesDaPronta = chamadas.length;
   ok("na conversa aberta, \"obrigado\" tem resposta pronta", await IA.responderComIA(dm(), "obrigado"), "respondeu");
@@ -13185,6 +13189,11 @@ function conferirCartao(onde, embed, componentes = []) {
   ok("quem chega com um \"oi\" recebe um oi de volta, sem paredão de funções", await IA.responderComIA(dm("u-oi"), "oi"), "respondeu");
   verdade("pronto, na língua dela, e sem gastar a IA", falado.at(-1).content.startsWith("Oi! 😊 Como posso te ajudar com a CYRON?") && chamadas.length === antesDaPronta);
   verdade("com a marca ⚡ de resposta pronta", falado.at(-1).content.endsWith("\n-# ⚡ CYRON AI"));
+  let digitou = 0;
+  await IA.responderComIA({ author: { id: "u-dig" }, channel: { sendTyping: async () => { digitou++; } } }, "oi");
+  verdade("a pronta também mostra o \"digitando...\", por um instante", digitou === 1 && esperas.at(-1) === IA.tempoDigitando(falado.at(-1).content.split("\n")[0]));
+  verdade("curto: um oi em menos de um segundo, e nunca mais que o teto",
+    IA.tempoDigitando("Oi!") < 1000 && IA.tempoDigitando("x".repeat(5000)) === IA.DIGITANDO_MAX);
   ok("\"merhaba\" ganha resposta em turco", (await IA.responderComIA(dm("u-tr"), "merhaba"), falado.at(-1).content.split("\n")[0]), "Merhaba! 😊 CYRON ile ilgili nasıl yardımcı olabilirim?");
   fila.push(resposta(200, { choices: [{ message: { content: "No painel, em Eventos." } }] }));
   await IA.responderComIA(dm("u-oi"), "como ligo a agenda?");
@@ -13200,7 +13209,7 @@ function conferirCartao(onde, embed, componentes = []) {
   await IA.responderComIA(dm("u-en"), "how much does it cost?");
   verdade("em inglês, em inglês e só em dólar", falado.at(-1).content.includes("US$ 2 a month") && !falado.at(-1).content.includes("R$"));
   verdade("nenhum {marcador} sobra na resposta pronta", !/\{[a-z_]+\}/.test(falado.at(-1).content));
-  ok("as prontas são contadas à parte (0 token)", IA.usoDaIA.prontas, 5);
+  ok("as prontas são contadas à parte (0 token)", IA.usoDaIA.prontas, 6);
 
   /* A memória: o que a IA já respondeu volta sem a IA. */
   naMemoria = { id: 7, resposta: "Da memória!", parecenca: 0.9 };
