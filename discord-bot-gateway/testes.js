@@ -19725,6 +19725,14 @@ process.on("exit", () => {
   ok("duelo não pega a resposta geral", P.semente("como funciona o duelo?"), null);
   ok("imagem não pega a de mensagem", P.semente("como traduzir uma imagem?"), null);
   ok("pergunta comprida vai para a IA", P.semente("como instalar ".repeat(20)), null);
+  /* "Como eu instalo ?" ganhou a resposta em inglês (05/12/2026): o assunto vem
+     da parecença, a língua vem das palavrinhas em volta. */
+  ok("a resposta sai na língua da pergunta", [P.semente("Como eu instalo ?")?.assunto, P.semente("Como eu instalo ?")?.idioma], ["instalar", "pt"]);
+  ok("inglês continua inglês", P.semente("how do I install it?")?.idioma, "en");
+  ok("espanhol pelo acento do cómo", P.semente("cómo instalo cyron")?.idioma, "es");
+  ok("francês não usa as prontas (a IA responde em francês)", P.semente("comment installer cyron ?"), null);
+  ok("como faço pra pagar", P.semente("como faço pra pagar?")?.assunto, "pagar");
+  ok("língua da pergunta", ["eu quero instalar", "how do i", "¿puedo?", "comment je fais", "안녕"].map(P.linguaDaPergunta), ["pt", "en", "es", "outra", "outra"]);
   verdade("a parecença é a do pg_trgm (0 a 1, simétrica)", P.parecenca("instalar", "instalar") === 1 &&
     P.parecenca("instalo servidor", "instalar") === P.parecenca("instalar", "instalo servidor") && P.parecenca("", "x") === 0);
   /* A resposta em português é a mesma das DÚVIDAS do roteiro. */
