@@ -34,7 +34,7 @@ import { ligarSuporte, exigirSuporte, montarSuporte, guildDoSuporte, cliqueSupor
   nomeNoIdioma, ordemNoSuporte, garantirConvite, LINK_DO_CONTATO, publicarNota } from "./suporte.js";
 import { ligarVisao } from "./visao.js";
 import { vestirCarga, cargaDoPedido, emojisComuns } from "./emojis-cyron.js";
-import { cumprimento, semente, chaveDaPergunta, podeGuardar } from "./respostas-prontas.js";
+import { cumprimento, semente, funcaoPronta, linguaDaPergunta, chaveDaPergunta, podeGuardar } from "./respostas-prontas.js";
 import { acharHeroi, sugestoesDeHeroi, fichaDoHeroi, svgDoRetrato, TEXTOS_DA_FICHA, normalizar as normalizarHeroi,
   TEXTOS_DO_URSO, heroisDoUrso, dicasDoUrso, fichaDoUrso, svgDoUrso, HEROIS, melhorUso, dicasDoHeroi, textoParaOJogo,
   LIVRO, TEXTOS_DO_LIVRO, diaDoLivro, paginaDoDia, paginaDoClique, botoesDoLivro } from "./herois.js";
@@ -29023,10 +29023,10 @@ async function falarNoPrivado(msg, carga) {
    A conversa fica so' na memoria, por 30 minutos, e nunca vai ao banco. */
 const IA_URL = "https://api.groq.com/openai/v1";
 const IA_MODELOS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
-const IA_POR_DIA = 20;                // perguntas por pessoa por dia (o /admin muda)
+const IA_POR_DIA = 10;                // perguntas por pessoa por dia (o /admin muda); eram 20 -- o que é comum já sai pronto
 const IA_MEMORIA = 30 * 60 * 1000;    // quanto a conversa fica lembrada
 const IA_CONVERSA = 10 * 60 * 1000;   // quanto tempo a conversa segue sem "?"
-const IA_TURNOS = 6;                  // mensagens lembradas: 3 perguntas e 3 respostas
+const IA_TURNOS = 4;                  // mensagens lembradas: 2 perguntas e 2 respostas (eram 3: cada uma vai junto em toda pergunta)
 const IA_PERGUNTA_MAX = 600;          // acima disso e' texto para traduzir, nao pergunta
 const IA_RESPOSTA_MAX = 1800;         // a mensagem do Discord cabe 2000
 const IA_FILA_MAX = 6;
@@ -29440,13 +29440,24 @@ async function responderComIA(msg, texto, agora = Date.now()) {
     await falarNoPrivado(msg, { content: `${oi.resposta}\n-# ${MARCA_DA_ORIGEM.pronta()} CYRON AI` });
     return "respondeu";
   }
-  const comum = semente(texto);
+  /* A pergunta comum (instalar, preço...) e, depois, "como funciona X?" de
+     cada função do catálogo. */
+  const comum = semente(texto) || funcaoPronta(texto);
   if (comum) {
     usoDaIA.prontas++;
     const resposta = trocarNaLingua(comum.resposta, comum.idioma);
     lembrarConversa(eu, jaConversou, texto, resposta);
     await digitarUmPouco(msg, resposta);
     await falarNoPrivado(msg, cartaDaResposta(resposta, null, "pronta"));
+    return "respondeu";
+  }
+  /* "Como funciona o castelo?": a ficha conferida do evento do jogo, sem IA. */
+  const doJogo = await fichaDeEventoPronta(texto, eu);
+  if (doJogo) {
+    usoDaIA.prontas++;
+    lembrarConversa(eu, jaConversou, texto, doJogo.resposta);
+    await digitarUmPouco(msg, doJogo.resposta);
+    await falarNoPrivado(msg, cartaDaResposta(doJogo.resposta, null, "pronta"));
     return "respondeu";
   }
   const lembrada = await lembrarDaMemoria(texto);
@@ -29595,6 +29606,36 @@ async function lembrarDaMemoria(texto) {
     .catch(() => null);
   const a = Array.isArray(achadas) ? achadas[0] : null;
   return a?.id && a?.resposta ? { id: a.id, resposta: String(a.resposta) } : null;
+}
+
+/* A ficha de um evento do jogo como resposta pronta (dono, 05/12/2026:
+   "reduzir o uso da IA o maior possível"). Só quando a pergunta é de COMO
+   funciona ("e o castelo?" sozinho pode ser "quando é?", e a ficha não diz
+   quando). O texto é o mesmo conferido do botão "How it works" e do /urso;
+   em outra língua, passa pelo tradutor (com cache), que custa bem menos que
+   a IA. Pura. */
+const PERGUNTA_DE_COMO = /\b(como|how|funciona|funcionam|work|works|dicas?|tips?|o que|what|estrat\w*|strateg\w*|explica\w*|explain|guia|guide|cómo|qué)\b/i;
+function textoDaFichaDoEvento(texto) {
+  const t = String(texto || "");
+  if (/\b(urso|bear|armadilha|trap)\b/i.test(t.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) {
+    return ["🐻 **Armadilha do Urso (Bear Trap)**", "O evento do Kingshot em que a aliança ataca o Urso com rallies.",
+      ...dicasDoUrso(heroisDoUrso()).map((d) => `• ${d}`), "👉 `/cyron` → 📅 Eventos → Heróis do Urso"].join("\n");
+  }
+  const ev = eventoDoJogo(t);
+  return ev ? [`${ev.emoji} **${ev.nome}**`, ev.como, ...(ev.dicas || []).map((d) => `• ${d}`)].join("\n") : "";
+}
+
+async function fichaDeEventoPronta(texto, eu) {
+  const t = String(texto || "").trim();
+  if (!t || t.length > 120 || !PERGUNTA_DE_COMO.test(t)) return null;
+  const ficha = textoDaFichaDoEvento(t).slice(0, 1800);
+  if (!ficha) return null;
+  let idioma = linguaDaPergunta(t);
+  if (idioma === "outra") return null;
+  if (!idioma) idioma = (await idiomaEscolhido(eu).catch(() => null)) || "pt";
+  if (idioma === "pt") return { idioma, resposta: ficha };
+  const [traduzida] = await nalingua(idioma, null, ficha).catch(() => [null]);
+  return traduzida && traduzida !== ficha ? { idioma, resposta: String(traduzida).slice(0, 1800) } : null;
 }
 
 /* Só resposta de verdade vai para a memória. "Como posso te ajudar?" ou "não
