@@ -33,7 +33,7 @@ import { ligarAlianca, COMANDOS_DA_ALIANCA, comandoDaAlianca, boasVindasDaAlianc
 import { ligarSuporte, exigirSuporte, montarSuporte, guildDoSuporte, cliqueSuporte, PREFIXO_LER,
   nomeNoIdioma, ordemNoSuporte, garantirConvite, LINK_DO_CONTATO, publicarNota } from "./suporte.js";
 import { ligarVisao } from "./visao.js";
-import { vestirCarga, cargaDoPedido } from "./emojis-cyron.js";
+import { vestirCarga, cargaDoPedido, emojisComuns } from "./emojis-cyron.js";
 import { acharHeroi, sugestoesDeHeroi, fichaDoHeroi, svgDoRetrato, TEXTOS_DA_FICHA, normalizar as normalizarHeroi,
   TEXTOS_DO_URSO, heroisDoUrso, dicasDoUrso, fichaDoUrso, svgDoUrso, HEROIS, melhorUso, dicasDoHeroi, textoParaOJogo,
   LIVRO, TEXTOS_DO_LIVRO, diaDoLivro, paginaDoDia, paginaDoClique, botoesDoLivro } from "./herois.js";
@@ -9834,9 +9834,11 @@ function avisoDeHoraVelha(m, eventos) {
   return !eventos.some((ev) => Math.floor(new Date(ev.quando).getTime() / 1000) === Number(hora[1]));
 }
 
+/* O 🔔 sai no Discord como o sino próprio da CYRON (emojis-cyron.js): lido
+   da sala, ele volta a ser 🔔 antes de comparar. */
 function ehAvisoDeInicio(m) {
   return m?.author?.id === client.user?.id && !eventoDoCartao(m) &&
-    String(m?.content || "").startsWith("🔔 **");
+    emojisComuns(String(m?.content || "")).startsWith("🔔 **");
 }
 
 /* ---- 🔔 alertas + 📅 agenda numa sala só (dono, 17/11) ----
@@ -12286,7 +12288,7 @@ async function boasVindasNasSalas(guild, servidor, membro, idiomaDela, agora = D
   const canalDela = guild.channels.cache.get(String(minha.canal_id));
   const ultimas = await canalDela?.messages?.fetch?.({ limit: 30 }).catch(() => null);
   const jaRecebi = [...(ultimas?.values?.() || [])].some((m) => m.author?.id === client.user?.id &&
-    String(m.content || "").startsWith(`👋 <@${membro.id}>`));
+    emojisComuns(String(m.content || "")).startsWith(`👋 <@${membro.id}>`));
   if (jaRecebi) return nao("ja-recebida-na-sala");
   if (!podeBoasVindasNasSalas(guild.id, agora)) return nao("teto-do-minuto");
 

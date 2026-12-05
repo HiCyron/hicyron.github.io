@@ -214,6 +214,9 @@ Object.assign(globalThis, carregar(["linkComCartaoDoDiscord", "linksSoltos", "ma
 Object.assign(globalThis, carregar(["URSO", "ehEventoDoUrso", "heroisNoUrso", "botaoDoUrso"]));
 /* O botão "How it works" dos eventos do jogo: todo aviso pergunta se o
    evento é um deles (Castelo, Swordland, Vikings...). Mesmo motivo do Urso. */
+/* O caminho de volta dos emojis próprios: quem reconhece mensagem da CYRON
+   pelo texto (o 🔔 do aviso da agenda, o 👋 da boas-vindas) lê por ele. */
+globalThis.emojisComuns = (await import("./emojis-cyron.js")).emojisComuns;
 globalThis.eventoDoJogo = (await import("./eventos-jogo.js")).eventoDoJogo;
 globalThis.NOMES_DOS_EVENTOS = (await import("./eventos-jogo.js")).NOMES_DOS_EVENTOS;
 Object.assign(globalThis, carregar(["comoFunciona"]));
@@ -6542,6 +6545,45 @@ function conferirCartao(onde, embed, componentes = []) {
     !m.avisoDeHoraVelha({ content: `🔔 **Armadilha** · <t:${s - 5400}:t>`, embeds: [{ title: "🔴 Armadilha" }] }, [ev]));
   verdade("lembrete sem hora escrita não é apagado por isso",
     !m.avisoDeHoraVelha({ content: "🔔 **Armadilha**", embeds: [{ title: "⏰ Armadilha" }] }, [ev]));
+
+  /* O bug de 03/12: desde a repaginada o 🔔 sai como o sino próprio
+     ("<:cy_sino:...>"), e a faxina procurava o "🔔 **". Nenhum aviso saía:
+     o "começa em 14 min" e o "Começou!" ficavam na sala para sempre. */
+  const sino = "<:cy_sino:1445000000000000001>";
+  verdade("o aviso com o sino próprio é reconhecido",
+    m.ehAvisoDeInicio({ author: { id: "bot" }, components: [], content: `${sino} **Armadilha** · <t:1:t>` }));
+  verdade("e com o sino animado também",
+    m.ehAvisoDeInicio({ author: { id: "bot" }, components: [], content: `<a:cy_sino:1445000000000000001> **Armadilha**` }));
+  const fechou = Math.floor(AGORA / 1000) - 60;
+  const sujeira = sala("pt", [cartaoDe("990", 7),
+    { id: "991", author: { id: "bot" }, components: [], createdTimestamp: AGORA - 50 * 3600000,
+      content: `${sino} **Armadilha** · <t:${s - 172800}:t>`, embeds: [{ title: "⏰ Armadilha", description: "**Começa em 14 min**" }] },
+    { id: "992", author: { id: "bot" }, components: [], createdTimestamp: AGORA - 50 * 3600000,
+      content: `${sino} **Armadilha** · <t:${s - 172800}:t>`, embeds: [{ title: "🔴 Armadilha", description: `**Começou!** · fecha às <t:${fechou}:t>` }] }]);
+  globalThis.salasDaAgenda = async () => [{ canal: sujeira.canal, idioma: "pt" }];
+  await m.desenharNasCopias({}, { id: "s" }, [ev], null, AGORA);
+  ok("os avisos velhos com o sino próprio saem na passada seguinte", sujeira.apagados.sort(), ["991", "992"]);
+  const naHora2 = sala("pt", [cartaoDe("993", 7), { id: "994", author: { id: "bot" }, components: [],
+    content: `${sino} **Armadilha**`, createdTimestamp: AGORA - 15 * 60000, embeds: [{ title: "⏰ Armadilha" }] }]);
+  globalThis.salasDaAgenda = async () => [{ canal: naHora2.canal, idioma: "pt" }];
+  await m.desenharNasCopias({}, { id: "s" }, [ev],
+    { ev, aviso: { content: "🔔 **Armadilha** <@1>", allowedMentions: { parse: [], users: ["1"], roles: [] } } }, AGORA);
+  verdade("na hora, o \"começa em\" com o sino próprio sai e o Começou! entra", naHora2.apagados.includes("994") &&
+    /Começou/.test(naHora2.enviados.at(-1)?.embeds?.[0]?.description));
+}
+
+/* ============ o caminho de volta dos emojis próprios ============ */
+{
+  const { emojisComuns } = await import("./emojis-cyron.js");
+  ok("o sino próprio volta a ser 🔔", emojisComuns("<:cy_sino:123> **Urso** · <t:9:t>"), "🔔 **Urso** · <t:9:t>");
+  ok("o animado também", emojisComuns("<a:cy_aceno:5> <@1>"), "👋 <@1>");
+  ok("quando dois comuns viram o mesmo próprio, volta o primeiro do mapa", emojisComuns("<:cy_aceno:5>"), "👋");
+  ok("emoji de outro dono fica como está", emojisComuns("<:ks_urso:7> **Urso**"), "<:ks_urso:7> **Urso**");
+  ok("texto vazio fica vazio", emojisComuns(""), "");
+  const f = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("a boas-vindas reconhece a dela pelo caminho de volta (sem isso, dois 👋 depois de reiniciar)",
+    /emojisComuns\(String\(m\.content \|\| ""\)\)\.startsWith\(`👋 <@\$\{membro\.id\}>`\)/.test(f));
+  verdade("e o aviso da agenda também", /function ehAvisoDeInicio[^]{0,200}emojisComuns\(/.test(f));
 }
 
 {
