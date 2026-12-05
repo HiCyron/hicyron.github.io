@@ -29013,11 +29013,16 @@ function parecePergunta(texto) {
 /* Vai para a IA? Pergunta, sempre. Numa conversa ainda aberta, tambem o que
    e' curto ("obrigado", "nao entendi"). Texto comprido que nao pergunta nada
    e' quase sempre algo para traduzir. Pura. */
-function vaiParaAIA(texto, conversa, agora = Date.now()) {
+/* No privado, a CYRON conversa (dono, 05/12/2026: "responder igual vc me
+   responde ou o chatgpt, sem já de início jogar paredão de funções"). Toda
+   mensagem até IA_PERGUNTA_MAX vai para a IA: o "oi" ganha um oi de volta, e
+   não o cartão de funções. Texto para traduzir a própria IA reconhece (ela
+   responde IA_TRADUZIR e aparece o menu); o comprido demais vai direto para o
+   tradutor. O cartão de apresentação fica de reserva, para quando a IA não
+   puder responder. */
+function vaiParaAIA(texto) {
   const t = String(texto || "").trim();
-  if (!t || t.length > IA_PERGUNTA_MAX) return false;
-  if (parecePergunta(t)) return true;
-  return !!conversa && agora - conversa.ultima < IA_CONVERSA && t.length <= 200;
+  return !!t && t.length <= IA_PERGUNTA_MAX;
 }
 
 /* O ROTEIRO: tudo o que a IA sabe, montado do que o proprio bot ja' sabe de
@@ -29588,9 +29593,8 @@ async function atenderNoPrivado(msg) {
     return falarNoPrivado(msg, telaDoIdioma());
   }
 
-  /* Pergunta para mim: a IA responde. O cartao de apresentacao fica para
-     quem chegou sem perguntar nada -- e ele nao aparece no meio da conversa
-     com a IA. */
+  /* A IA conversa (vaiParaAIA). O cartao de apresentacao so' aparece quando ela
+     nao pode responder (desligada, sem chave): ai' ele e' melhor que silencio. */
   const ia = await responderComIA(msg, texto).catch((e) => {
     console.error("ia: falhou:", e?.message || e);
     return "nao";

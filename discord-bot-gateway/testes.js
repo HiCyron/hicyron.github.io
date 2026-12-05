@@ -12983,13 +12983,13 @@ function conferirCartao(onde, embed, componentes = []) {
     verdade(`não é pergunta: "${t.slice(0, 40)}"`, !IA.parecePergunta(t));
   }
   const agora = Date.now();
-  verdade("numa conversa aberta, o curto vai para a IA (\"obrigado\")",
-    IA.vaiParaAIA("obrigado", { ultima: agora - 60000 }, agora));
-  verdade("conversa velha (mais de 10 min): o curto volta para o tradutor",
-    !IA.vaiParaAIA("obrigado", { ultima: agora - 11 * 60000 }, agora));
-  verdade("e o comprido sem pergunta segue para o tradutor mesmo na conversa",
-    !IA.vaiParaAIA("Hoje à noite a gente se encontra no castelo para o evento do urso, levem tropas. ".repeat(3),
-      { ultima: agora - 60000 }, agora));
+  /* Desde 05/12/2026 a CYRON conversa no privado: tudo vai para a IA, que
+     reconhece sozinha o texto para traduzir (IA_TRADUZIR). */
+  verdade("no privado, o \"oi\" vai para a IA (e não para o paredão de funções)", IA.vaiParaAIA("oi") && IA.vaiParaAIA("obrigado"));
+  verdade("texto médio também: a IA decide se é conversa ou tradução",
+    IA.vaiParaAIA("Hoje à noite a gente se encontra no castelo para o evento do urso, levem tropas. ".repeat(3)));
+  verdade("o comprido demais vai direto para o tradutor, e o vazio não vai", !IA.vaiParaAIA("x".repeat(IA.IA_PERGUNTA_MAX + 1)) && !IA.vaiParaAIA("  "));
+  void agora;
 
   /* ---- o roteiro ---- */
   const roteiro = IA.roteiroDaIA({ convite: "https://discord.com/oauth2/authorize?client_id=1", suporte: "https://discord.gg/suporte", beta: "" });
@@ -13082,7 +13082,7 @@ function conferirCartao(onde, embed, componentes = []) {
   globalThis.fetch = groq(fila);
   const dm = (id = "u1") => ({ author: { id }, channel: { sendTyping: async () => {} } });
 
-  ok("texto comum não vai para a IA", await IA.responderComIA(dm(), "bom dia pessoal, hoje tem evento às 20h"), "nao");
+  ok("mensagem vazia não vai para a IA", await IA.responderComIA(dm(), "   "), "nao");
   ok("e não chama a Groq", chamadas.length, 0);
   ajustesIA = {};
   ok("sem chave: o privado fica como era", await IA.responderComIA(dm(), "como ligo os níveis?"), "nao");
@@ -13106,6 +13106,9 @@ function conferirCartao(onde, embed, componentes = []) {
 
   fila.push(resposta(200, { choices: [{ message: { content: "De nada!" } }] }));
   ok("na conversa aberta, \"obrigado\" também é com a IA", await IA.responderComIA(dm(), "obrigado"), "respondeu");
+  fila.push(resposta(200, { choices: [{ message: { content: "Oi! Em que posso te ajudar?" } }] }));
+  ok("quem chega com um \"oi\" conversa com a IA, sem paredão de funções", await IA.responderComIA(dm("u-oi"), "oi"), "respondeu");
+  verdade("e recebe um oi de volta, não o cartão", falado.at(-1).content.startsWith("Oi! Em que posso te ajudar?"));
   ok("e ela lembra da conversa", chamadas[1].corpo.messages.slice(1).map((m) => m.role), ["user", "assistant", "user"]);
 
   fila.push(resposta(200, { choices: [{ message: { content: "[TRADUZIR]" } }] }));
