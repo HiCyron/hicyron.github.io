@@ -19908,32 +19908,55 @@ process.on("exit", () => {
    Dono, 05/12: um "HUGITOUT" público assinado pela CYRON, que ele não mandou. */
 {
   const V = await import("./vigia.js");
-  ok("POST de mensagem devolve o id", V.idDoEnvio("POST", "/channels/12/messages", { id: "99" }), "99");
-  ok("post de fórum devolve o id da primeira mensagem", V.idDoEnvio("post", "/channels/12/threads", { id: "5", message: { id: "77" } }), "77");
-  ok("editar não é envio", V.idDoEnvio("PATCH", "/channels/12/messages/99", { id: "99" }), null);
-  ok("reação não é envio", V.idDoEnvio("PUT", "/channels/12/messages/99/reactions/x/@me", null), null);
+  ok("POST de mensagem diz o canal", V.canalDoEnvio("POST", "/channels/12/messages"), "12");
+  ok("post de fórum vira curinga (o fio novo não tem id ainda)", V.canalDoEnvio("post", "/channels/12/threads"), "*");
+  ok("editar não é envio", V.canalDoEnvio("PATCH", "/channels/12/messages/99"), null);
+  ok("reação não é envio", V.canalDoEnvio("PUT", "/channels/12/messages/99/reactions/x/@me"), null);
   const bot = "1000";
-  const m = (extra = {}) => ({ id: "500", author: { id: bot }, channelId: "12", createdTimestamp: 0, content: "HUGITOUT",
+  const m = (extra = {}) => ({ id: "500", author: { id: bot }, channelId: "12", createdTimestamp: 100000, content: "HUGITOUT",
     guild: { id: "7", name: "TOP" }, channel: { name: "event-guide-pt" }, attachments: new Map(), embeds: [], ...extra });
   verdade("a vigia olha a mensagem escrita pelo bot", V.vigiaOlha(m(), bot));
   verdade("não olha mensagem de pessoa", !V.vigiaOlha(m({ author: { id: "2" } }), bot));
   verdade("não olha webhook (espelho e réplicas)", !V.vigiaOlha(m({ webhookId: "3" }), bot));
   verdade("não olha resposta de botão ou comando", !V.vigiaOlha(m({ interactionMetadata: { id: "1" } }), bot));
   verdade("não olha mensagem de sistema", !V.vigiaOlha(m({ system: true }), bot));
+  /* O corpo NUNCA é lido: a resposta que o discord.js entrega no Node é o
+     mesmo corpo que ele mesmo vai ler (o assert(!stream[kConsume]) do diário). */
+  let leu = 0;
+  const resp = (status) => ({ status, json: async () => { leu++; return {}; }, body: { json: async () => { leu++; } } });
+  let relogio = 101000;
   const achadas = [], fila = [];
-  const vg = V.criarVigia({ aoAchar: (x) => achadas.push(x.id), agendar: (f) => fila.push(f) });
-  await vg.resposta({ method: "POST", path: "/channels/12/messages" }, { status: 200, json: async () => ({ id: "500" }) });
-  vg.olhar(m(), bot); vg.olhar(m({ id: "501" }), bot); vg.olhar(m({ id: "502", webhookId: "9" }), bot);
+  const vg = V.criarVigia({ aoAchar: (x) => achadas.push(x.id), agendar: (f) => fila.push(f), agora: () => relogio });
+  await vg.resposta({ method: "POST", path: "/channels/12/messages" }, resp(200));
+  vg.olhar(m(), bot);                                  // explicada pelo envio no canal 12
+  vg.olhar(m({ id: "501" }), bot);                     // segunda no mesmo canal, sem envio meu
+  vg.olhar(m({ id: "502", webhookId: "9" }), bot);     // webhook: nem entra
+  vg.olhar(m({ id: "503", channelId: "13" }), bot);    // outro canal, sem envio meu
   fila.forEach((f) => f());
-  ok("só a que não saiu daqui vira aviso", achadas, ["501"]);
-  await vg.resposta({ method: "POST", path: "/channels/12/messages" }, { status: 403, json: async () => ({ id: "600" }) });
-  verdade("envio recusado não entra na lista do que é meu", !vg.minhas.has("600"));
+  ok("só as que não saíram daqui viram aviso (um envio explica uma mensagem)", achadas, ["501", "503"]);
+  ok("a vigia não toca no corpo da resposta", leu, 0);
+  await vg.resposta({ method: "POST", path: "/channels/12/messages" }, resp(403));
+  verdade("envio recusado não conta como meu", !(vg.envios.get("12") || []).length);
+  relogio = 900000;
+  await vg.resposta({ method: "POST", path: "/channels/12/messages" }, resp(200));
+  const fila3 = [], ach3 = [];
+  const vg3 = V.criarVigia({ aoAchar: (x) => ach3.push(x.id), agendar: (f) => fila3.push(f), agora: () => 900000 });
+  await vg3.resposta({ method: "POST", path: "/channels/12/messages" }, resp(200));
+  vg3.olhar(m({ id: "800" }), bot);                    // nasceu em 100000, o envio foi em 900000
+  fila3.forEach((f) => f());
+  ok("envio meu muito longe da hora não explica a mensagem", ach3, ["800"]);
   const fila2 = [], ach2 = [];
-  const vg2 = V.criarVigia({ aoAchar: (x) => ach2.push(x.id), agendar: (f) => fila2.push(f) });
+  const vg2 = V.criarVigia({ aoAchar: (x) => ach2.push(x.id), agendar: (f) => fila2.push(f), agora: () => 102000 });
   vg2.olhar(m({ id: "700" }), bot);
-  await vg2.resposta({ method: "POST", path: "/channels/12/messages" }, { status: 200, json: async () => ({ id: "700" }) });
+  await vg2.resposta({ method: "POST", path: "/channels/12/messages" }, resp(200));
   fila2.forEach((f) => f());
   ok("o gateway chegando antes da resposta HTTP não vira alarme falso", ach2, []);
+  const fila4 = [], ach4 = [];
+  const vg4 = V.criarVigia({ aoAchar: (x) => ach4.push(x.id), agendar: (f) => fila4.push(f), agora: () => 101000 });
+  await vg4.resposta({ method: "POST", path: "/channels/40/threads" }, resp(201));
+  vg4.olhar(m({ id: "900", channelId: "41" }), bot);
+  fila4.forEach((f) => f());
+  ok("a primeira mensagem de um post de fórum é minha", ach4, []);
   const r = V.retratoDaMensagem(m());
   ok("o retrato diz onde e o quê", [r.canal, r.servidor, r.texto, r.link], ["#event-guide-pt", "TOP", "HUGITOUT", "https://discord.com/channels/7/12/500"]);
   ok("mensagem sem texto diz o que tinha", V.retratoDaMensagem(m({ content: "", embeds: [{}] })).texto, "(sem texto: 1 cartão(ões))");
