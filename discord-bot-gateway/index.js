@@ -29566,12 +29566,13 @@ function lembrarConversa(eu, historico, texto, resposta) {
 
 /* A marca embaixo de cada resposta diz de onde ela veio (dono, 05/12/2026:
    "assim consigo saber se o cache está indo bem"). O texto é o mesmo, CYRON
-   AI, para quem conversa; quem conhece o código lê o emoji:
-   carinha = a IA pensou agora · ⚡ = resposta pronta · 🧠 = da memória. */
+   AI, para quem conversa; a pose da CYRON diz a origem (dono: "as figurinhas
+   da CYRON com pose diferente"): pensando = a IA pensou agora · piscadinha =
+   resposta pronta · nerd (de óculos, lendo) = da memória. */
 const MARCA_DA_ORIGEM = {
-  ia: () => emojiDaCyron("piscadinha", "🤖"),
-  pronta: () => "⚡",
-  memoria: () => "🧠",
+  ia: () => emojiDaCyron("pensando", "🤔"),
+  pronta: () => emojiDaCyron("piscadinha", "😉"),
+  memoria: () => emojiDaCyron("nerd", "") || emojiDaCyron("cy_rosto_nerd", "🤓"),
 };
 
 /* A resposta do privado: o texto, a marca e os botões. Com `memoriaId`, ela

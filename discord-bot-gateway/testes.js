@@ -13188,7 +13188,7 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("e a pergunta por último, com o detalhe da função citada para consulta",
     enviada.at(-1).role === "user" && enviada.at(-1).content.startsWith("como ligo os níveis só para os admins?\n\n(Para consulta, do roteiro: Níveis"));
   verdade("a resposta chega com a marca de IA e o botão de suporte",
-    falado[0].content.startsWith("Use `/niveis`") && /🤖 CYRON AI/.test(falado[0].content) &&
+    falado[0].content.startsWith("Use `/niveis`") && /🤔 CYRON AI/.test(falado[0].content) &&
     falado[0].components[0].components.some((c) => c.url === SUPORTE.link));
   verdade("e o 🌐 para quem só queria traduzir", falado[0].components[0].components.some((c) => c.custom_id === IA.TRADUZIR_A_PERGUNTA));
   verdade("e o botão diz o que faz (sem nome, ninguém sabia)", falado[0].components[0].components
@@ -13212,7 +13212,7 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("de nada, sem chamar a Groq", falado.at(-1).content.startsWith("De nada!") && chamadas.length === antesDaPronta);
   ok("quem chega com um \"oi\" recebe um oi de volta, sem paredão de funções", await IA.responderComIA(dm("u-oi"), "oi"), "respondeu");
   verdade("pronto, na língua dela, e sem gastar a IA", falado.at(-1).content.startsWith("Oi! 😊 Como posso te ajudar com a CYRON?") && chamadas.length === antesDaPronta);
-  verdade("com a marca ⚡ de resposta pronta", falado.at(-1).content.endsWith("\n-# ⚡ CYRON AI"));
+  verdade("com a piscadinha de resposta pronta (aqui, a reserva 😉)", falado.at(-1).content.endsWith("\n-# 😉 CYRON AI"));
   let digitou = 0;
   await IA.responderComIA({ author: { id: "u-dig" }, channel: { sendTyping: async () => { digitou++; } } }, "oi");
   verdade("a pronta também mostra o \"digitando...\", por um instante", digitou === 1 && esperas.at(-1) === IA.tempoDigitando(falado.at(-1).content.split("\n")[0]));
@@ -13229,7 +13229,7 @@ function conferirCartao(onde, embed, componentes = []) {
   ok("pergunta comum: resposta pronta", await IA.responderComIA(dm("u-preco"), "quanto custa?"), "respondeu");
   verdade("com o preço de verdade (real e dólar) e sem a Groq",
     falado.at(-1).content.includes("R$ 9,90 ou US$ 2 por mês") && chamadas.length === antesDaPronta);
-  verdade("o cache pronto leva a marca ⚡", /\n-# ⚡ CYRON AI$/.test(falado.at(-1).content));
+  verdade("o cache pronto leva a piscadinha", /\n-# 😉 CYRON AI$/.test(falado.at(-1).content));
   await IA.responderComIA(dm("u-en"), "how much does it cost?");
   verdade("em inglês, em inglês e só em dólar", falado.at(-1).content.includes("US$ 2 a month") && !falado.at(-1).content.includes("R$"));
   verdade("nenhum {marcador} sobra na resposta pronta", !/\{[a-z_]+\}/.test(falado.at(-1).content));
@@ -13240,7 +13240,7 @@ function conferirCartao(onde, embed, componentes = []) {
   antesDaPronta = chamadas.length;
   ok("pergunta que a memória sabe: responde", await IA.responderComIA(dm("u-mem"), "como ligo a agenda do jogo?"), "respondeu");
   verdade("com a resposta guardada, sem a Groq", falado.at(-1).content.startsWith("Da memória!") && chamadas.length === antesDaPronta);
-  verdade("a memória leva a marca 🧠", /\n-# 🧠 CYRON AI$/.test(falado.at(-1).content));
+  verdade("a memória leva a CYRON nerd (aqui, a reserva 🤓)", /\n-# 🤓 CYRON AI$/.test(falado.at(-1).content));
   ok("e procurou pela chave da pergunta, na versão do roteiro de agora", rpcs.at(-1),
     ["cyron_ia_lembrar", { p_chave: chaveDaPergunta("como ligo a agenda do jogo?"), p_versao: IA.versaoDoRoteiro(), p_limiar: IA.MEMORIA_LIMIAR }]);
   verdade("a resposta da memória tem 👍 e 👎", ["dm:ia-nota:7:1", "dm:ia-nota:7:0"].every((id) =>
@@ -13254,7 +13254,7 @@ function conferirCartao(onde, embed, componentes = []) {
   const linhaGuardada = guardadas[0]?.[1] || {};
   ok("só pergunta, chave, resposta e versão: nada de quem perguntou", Object.keys(linhaGuardada).sort(), ["chave", "pergunta", "resposta", "versao"]);
   verdade("e a resposta guardada já ganha 👍/👎", falado.at(-1).components[0].components.some((c) => c.custom_id === "dm:ia-nota:99:0"));
-  verdade("a resposta que a IA pensou agora leva a carinha (aqui, a reserva 🤖)", /\n-# 🤖 CYRON AI$/.test(falado.at(-1).content));
+  verdade("a resposta que a IA pensou agora leva a CYRON pensando (aqui, a reserva 🤔)", /\n-# 🤔 CYRON AI$/.test(falado.at(-1).content));
   guardadas.length = 0;
   fila.push(resposta(200, { choices: [{ message: { content: "Fale com o suporte." } }] }));
   await IA.responderComIA(dm("u-num"), "meu servidor 1234 não liga a agenda?");
@@ -13268,7 +13268,7 @@ function conferirCartao(onde, embed, componentes = []) {
   antesDaPronta = chamadas.length;
   await IA.responderComIA(dm("u-urso"), "Como funciona essa armadilha?");
   verdade("a pergunta do Urso sai pronta, com a ficha conferida e sem a Groq", /Armadilha do Urso \(Bear Trap\)/.test(falado.at(-1).content) &&
-    /30 minutos/.test(falado.at(-1).content) && /⚡ CYRON AI$/.test(falado.at(-1).content) && chamadas.length === antesDaPronta);
+    /30 minutos/.test(falado.at(-1).content) && /😉 CYRON AI$/.test(falado.at(-1).content) && chamadas.length === antesDaPronta);
   await IA.responderComIA(dm("u-cast"), "como funciona a batalha do castelo?");
   verdade("o Castelo também", falado.at(-1).content.startsWith("🏰 **Batalha do Castelo**") && chamadas.length === antesDaPronta);
   await IA.responderComIA(dm("u-duelo"), "como funciona o duelo?");
@@ -14864,8 +14864,8 @@ function conferirCartao(onde, embed, componentes = []) {
     ["lembrete do evento no privado (grande, no canto)", /\.\.\.fotoDaCyron\("aceno"\),\s*\.\.\.\(ev\.gif_url/],
     ["erro do lado dela", /\$\{emojiDaCyron\("chorando", "❌"\)\} Algo falhou aqui do meu lado/],
     ["carta do dia já pega", /\$\{emojiDaCyron\("zzz", "⏳"\)\} Você já pegou a carta de hoje/],
-    /* A carinha marca a resposta que a IA pensou agora (⚡ e 🧠 são as prontas e a memória). */
-    ["resposta da IA no privado", /ia: \(\) => emojiDaCyron\("piscadinha", "🤖"\)/],
+    /* A pose marca a origem: pensando = a IA agora, piscadinha = pronta, nerd = memória. */
+    ["resposta da IA no privado", /ia: \(\) => emojiDaCyron\("pensando", "🤔"\),\s*pronta: \(\) => emojiDaCyron\("piscadinha", "😉"\),\s*memoria: \(\) => emojiDaCyron\("nerd"/],
     ["idioma salvo (grande, no canto)", /title: "🌐 Idioma salvo!", \.\.\.fotoDaCyron\("amei"\)/],
     ["primeira página do /help (grande, no canto)", /title: "🌐 CYRON — Ajuda", \.\.\.fotoDaCyron\("aceno"\)/],
   ]) verdade(`${onde}: a carinha dela, com o emoji de antes de reserva`, regra.test(limpo));
