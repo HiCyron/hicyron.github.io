@@ -34,6 +34,7 @@ import { ligarSuporte, exigirSuporte, montarSuporte, guildDoSuporte, cliqueSupor
   nomeNoIdioma, ordemNoSuporte, garantirConvite, LINK_DO_CONTATO, publicarNota } from "./suporte.js";
 import { ligarVisao } from "./visao.js";
 import { vestirCarga, cargaDoPedido, emojisComuns } from "./emojis-cyron.js";
+import { criarVigia, retratoDaMensagem } from "./vigia.js";
 import { cumprimento, semente, funcaoPronta, linguaDaPergunta, chaveDaPergunta, podeGuardar, CUMPRIMENTOS, SEMENTES, FUNCOES_PRONTAS } from "./respostas-prontas.js";
 import { acharHeroi, sugestoesDeHeroi, fichaDoHeroi, svgDoRetrato, TEXTOS_DA_FICHA, normalizar as normalizarHeroi,
   TEXTOS_DO_URSO, heroisDoUrso, dicasDoUrso, fichaDoUrso, svgDoUrso, HEROIS, melhorUso, dicasDoHeroi, textoParaOJogo,
@@ -374,6 +375,9 @@ const GUARDO_POR = [
      Conta do último uso -- a que ninguém mais pergunta (ou de um roteiro
      antigo, que não é mais usada) some sozinha. */
   ["cyron_ia_memoria", 90, "as respostas que a IA aprendeu", "usado_em"],
+  /* A vigia: mensagens do PRÓPRIO bot (as que saíram por fora e as do app do
+     dono). Mensagem de pessoa nunca entra. */
+  ["cyron_vigia", 90, "o registro de segurança da CYRON"],
 ];
 
 async function sbPatch(caminho, corpo) {
@@ -30628,6 +30632,8 @@ async function recuperarFalasPerdidas(subiuEm = Date.now()) {
 }
 
 async function aoChegarMensagem(msg) {
+  /* 🚨 Antes de tudo: mensagem com o nome da CYRON que não saiu daqui. */
+  vigia.olhar(msg, client.user?.id);
   try {
     /* Conversa no privado sai por aqui, e antes de qualquer coisa: dali pra
        baixo tudo pressupoe servidor -- inquilino, plano, canais, cargos --, e
@@ -34137,8 +34143,55 @@ process.on("unhandledRejection", (e) => console.error("rejeicao nao tratada:", e
    o bot so' empresta o motor. */
 /* O app do dono também lê o calendário: ele não é ADM no TOP, e o comando
    de Apps só aparece para ADM (dono, 21/11: "pelo app da CYRON eu consigo?"). */
+/* 🚨 A vigia (vigia.js): mensagem com o nome da CYRON que não saiu deste
+   processo -- alguém usando o token por fora (dono, 05/12: um "HUGITOUT"
+   público que ele não mandou). O dono recebe no privado, no máximo um aviso
+   por minuto (as outras entram na conta do próximo e ficam no registro), e
+   tudo vai para cyron_vigia (90 dias). O que o dono fala pelo app também
+   entra no registro, para "quem mandou isso?" ter resposta. */
+const VIGIA_INTERVALO = 60 * 1000;
+let vigiaAvisoEm = 0, vigiaCaladas = 0;
+const vigia = criarVigia({ aoAchar: (msg) => { avisarMensagemDeFora(msg).catch(() => {}); } });
+client.rest.on("response", (pedido, res) => { vigia.resposta(pedido, res).catch(() => {}); });
+
+function textoDaVigia(r, caladas = 0) {
+  const quando = Math.floor(new Date(r.quando).getTime() / 1000);
+  return "🚨 **Alguém escreveu como a CYRON sem passar por mim**\n" +
+    `**Onde:** ${r.canal} · ${r.servidor}\n` +
+    `**Quando:** <t:${quando}:f>\n` +
+    `**O quê:**\n> ${r.texto}\n` +
+    (r.link ? `${r.link}\n` : "") +
+    (caladas ? `(e mais ${caladas} desde o último aviso, no registro)\n` : "") +
+    "\nNão saiu do bot nem do app: quem mandou usou o token da CYRON por fora. Se não reconhecer, " +
+    "o conserto definitivo é gerar um token novo no Discord Developer Portal e trocar no cofre do Fly.";
+}
+
+function linhaDaVigia(tipo, r, quem = null) {
+  return { tipo, quando: r.quando, servidor_id: r.servidor_id, servidor: r.servidor, canal_id: r.canal_id,
+    canal: r.canal, msg_id: r.msg_id, texto: r.texto, ...(quem ? { quem: String(quem) } : {}) };
+}
+
+async function avisarMensagemDeFora(msg) {
+  const r = retratoDaMensagem(msg);
+  console.log(`vigia: mensagem como a CYRON que nao saiu do bot: ${r.servidor} ${r.canal} ${r.msg_id}`);
+  sbPost("cyron_vigia", linhaDaVigia("fora", r)).catch(() => {});
+  const agora = Date.now();
+  if (agora - vigiaAvisoEm < VIGIA_INTERVALO) { vigiaCaladas++; return; }
+  vigiaAvisoEm = agora;
+  const caladas = vigiaCaladas; vigiaCaladas = 0;
+  const texto = textoDaVigia(r, caladas).slice(0, 2000);
+  for (const id of await idsDeDono()) {
+    const pessoa = await client.users.fetch(id).catch(() => null);
+    await pessoa?.send({ content: texto, allowedMentions: { parse: [] } }).catch(() => {});
+  }
+}
+
+function aoEnviarPeloApp({ dono, enviada }) {
+  sbPost("cyron_vigia", linhaDaVigia("app", retratoDaMensagem(enviada), dono)).catch(() => {});
+}
+
 ligarVisao({ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp,
-  iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA });
+  iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA, aoEnviar: aoEnviarPeloApp });
 
 client.login(TOKEN).catch((e) => {
   console.error("FATAL: nao consegui entrar no Discord:", e?.message || e);
