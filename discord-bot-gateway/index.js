@@ -29517,6 +29517,57 @@ async function lembrarDonosAvisados() {
 }
 
 /* As conversas guardadas, mais recentes primeiro, para a Visão do dono. */
+/* 👤 O PERFIL DE UMA PESSOA, para o app do dono (dono, 05/12/2026: "abrir o
+   perfil no app da cyron para eu ver tipo grupos em comum com a cyron e demais
+   coisas"). Só o que a CYRON já sabe: a conta (o Discord entrega a qualquer
+   bot), os servidores dela em que a pessoa está, e o que a pessoa tem na CYRON.
+   Nada de mensagem nem de conversa de servidor alheio. */
+function resumoDaPessoa(user, membros = [], linhas = {}) {
+  const xpDe = new Map((linhas.xp || []).map((l) => [String(l.guild_id), Number(l.xp) || 0]));
+  const cartas = linhas.colecao || [];
+  const duelos = linhas.duelos || [];
+  const lingua = LINGUAS_MENU.find(([c]) => c === linhas.idioma);
+  return {
+    id: String(user.id), nome: user.globalName || user.username || "", usuario: user.username || "", bot: !!user.bot,
+    avatar: user.displayAvatarURL?.({ size: 128 }) || "", banner: user.bannerURL?.({ size: 600 }) || "", cor: user.hexAccentColor || "",
+    criada: Number(user.createdTimestamp) || null,
+    idioma: lingua ? { cod: lingua[0], nome: lingua[3], bandeira: lingua[2] } : null,
+    comuns: membros.map(({ guild, membro }) => ({
+      id: guild.id, nome: guild.name, icone: guild.iconURL?.({ size: 64 }) || "",
+      apelido: membro.nickname || "", entrou: Number(membro.joinedTimestamp) || null,
+      dono: guild.ownerId === String(user.id), adm: !!membro.permissions?.has?.(PermissionFlagsBits.ManageGuild),
+      nivel: xpDe.has(guild.id) ? nivelDoXp(xpDe.get(guild.id)).nivel : null,
+    })).sort((a, b) => (a.entrou || 0) - (b.entrou || 0)),
+    cyron: {
+      cartas: cartas.reduce((n, c) => n + (Number(c.quantidade) || 0), 0), cartasUnicas: cartas.length,
+      sequencia: Number(linhas.diario?.sequencia) || 0, melhorSequencia: Number(linhas.diario?.melhor) || 0,
+      votos: Number(linhas.perfil?.votos) || 0,
+      vitorias: duelos.reduce((n, d) => n + (Number(d.vitorias) || 0), 0),
+      derrotas: duelos.reduce((n, d) => n + (Number(d.derrotas) || 0), 0),
+    },
+  };
+}
+
+async function pessoaDoApp(userId) {
+  const user = await client.users.fetch(userId, { force: true }).catch(() => null);
+  if (!user) return null;
+  /* Em cada servidor da CYRON: primeiro a memória, depois uma pergunta ao Discord. */
+  const membros = (await Promise.all([...client.guilds.cache.values()].map(async (guild) => {
+    const membro = guild.members.cache.get(userId) || await guild.members.fetch(userId).catch(() => null);
+    return membro ? { guild, membro } : null;
+  }))).filter(Boolean);
+  const vazio = () => [];
+  const [xp, colecao, diario, perfil, duelos, idioma] = await Promise.all([
+    sb(`cyron_xp?user_id=eq.${userId}&select=guild_id,xp`).catch(vazio),
+    sb(`cyron_colecao?user_id=eq.${userId}&select=quantidade`).catch(vazio),
+    sb(`cyron_diario?user_id=eq.${userId}&select=sequencia,melhor`).catch(vazio),
+    sb(`cyron_perfil?user_id=eq.${userId}&select=votos`).catch(vazio),
+    sb(`cyron_duelo_personagem?user_id=eq.${userId}&select=vitorias,derrotas`).catch(vazio),
+    idiomaEscolhido(userId),
+  ]);
+  return resumoDaPessoa(user, membros, { xp, colecao, diario: diario?.[0], perfil: perfil?.[0], duelos, idioma });
+}
+
 async function listarPrivados() {
   const linhas = await sb("cyron_dm?select=user_id,canal_id,nome,avatar,ultima&order=ultima.desc&limit=200").catch(() => []);
   return (linhas || []).map((l) => ({ id: l.canal_id, usuario: l.user_id, nome: l.nome || "usuário", avatar: l.avatar || "", ultima: l.ultima || "" }));
@@ -33575,7 +33626,7 @@ process.on("unhandledRejection", (e) => console.error("rejeicao nao tratada:", e
    o bot so' empresta o motor. */
 /* O app do dono também lê o calendário: ele não é ADM no TOP, e o comando
    de Apps só aparece para ADM (dono, 21/11: "pelo app da CYRON eu consigo?"). */
-ligarVisao({ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem });
+ligarVisao({ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp });
 
 client.login(TOKEN).catch((e) => {
   console.error("FATAL: nao consegui entrar no Discord:", e?.message || e);
