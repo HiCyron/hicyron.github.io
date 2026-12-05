@@ -195,7 +195,74 @@ export function mensagemParaVisao(m) {
       miniatura: e.thumbnail?.proxyURL || e.thumbnail?.url || "",
       rodape: e.footer?.text || "",
     })),
+    /* Botões, menus e os cartões novos do Discord (Components V2). Sem isto
+       o app mostrava a resposta da CYRON sem os botões dela -- e um cartão V2
+       (o painel /cyron, a chegada) saía vazio. */
+    componentes: componentesParaVisao(m.components),
+    /* De onde a mensagem veio: "Fulano usou /help", "tocou num botão". */
+    interacao: interacaoParaVisao(m),
     nomes,
+  };
+}
+
+/* Um emoji de botão: o do aplicativo vira imagem do Discord; o comum, texto. Pura. */
+function emojiParaVisao(e) {
+  if (!e) return null;
+  if (e.id && /^\d{15,25}$/.test(String(e.id))) return { url: `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "png"}?size=48`, nome: e.name || "" };
+  return e.name ? { texto: String(e.name) } : null;
+}
+
+/* Os componentes de uma mensagem, simplificados para o app desenhar. Pura:
+   recebe o que o discord.js guarda (ou o JSON cru) e devolve blocos:
+   texto, imagens, linha, botoes, e o cartão (Container) com os blocos dele. */
+export function componentesParaVisao(lista, fundo = 0) {
+  const blocos = [];
+  for (const bruto of lista || []) {
+    const c = typeof bruto?.toJSON === "function" ? bruto.toJSON() : bruto;
+    if (!c || typeof c !== "object") continue;
+    if (c.type === 1) {
+      const itens = (c.components || []).map((x) => {
+        if (x.type === 2) {
+          return { rotulo: String(x.label || ""), emoji: emojiParaVisao(x.emoji), estilo: Number(x.style) || 2,
+            url: x.style === 5 && /^https?:\/\//.test(String(x.url || "")) ? String(x.url) : "", desligado: !!x.disabled };
+        }
+        if ([3, 5, 6, 7, 8].includes(x.type)) return { lista: true, rotulo: String(x.placeholder || "Escolher…"), desligado: !!x.disabled };
+        return null;
+      }).filter(Boolean);
+      if (itens.length) blocos.push({ tipo: "botoes", itens });
+    } else if (c.type === 10) {
+      if (c.content) blocos.push({ tipo: "texto", texto: String(c.content) });
+    } else if (c.type === 9) {
+      const texto = (c.components || []).filter((x) => x.type === 10).map((x) => x.content || "").join("\n");
+      const a = c.accessory || {};
+      blocos.push({ tipo: "secao", texto,
+        miniatura: a.type === 11 ? String(a.media?.proxy_url || a.media?.url || "") : "",
+        botao: a.type === 2 ? { rotulo: String(a.label || ""), emoji: emojiParaVisao(a.emoji), estilo: Number(a.style) || 2,
+          url: a.style === 5 && /^https?:\/\//.test(String(a.url || "")) ? String(a.url) : "" } : null });
+    } else if (c.type === 12) {
+      const urls = (c.items || []).map((i) => String(i.media?.proxy_url || i.media?.url || "")).filter((u) => /^https?:\/\//.test(u));
+      if (urls.length) blocos.push({ tipo: "imagens", urls: urls.slice(0, 10) });
+    } else if (c.type === 14) {
+      blocos.push({ tipo: "linha" });
+    } else if (c.type === 17 && fundo < 2) {
+      blocos.push({ tipo: "cartao", cor: Number.isInteger(c.accent_color) ? `#${c.accent_color.toString(16).padStart(6, "0")}` : null,
+        blocos: componentesParaVisao(c.components, fundo + 1) });
+    }
+  }
+  return blocos;
+}
+
+/* De onde veio a resposta: o comando (/help) ou o toque num botão. Pura. */
+export function interacaoParaVisao(m) {
+  const meta = m.interactionMetadata || null;
+  const velha = m.interaction || null;
+  const quem = meta?.user || velha?.user || null;
+  if (!quem && !velha) return null;
+  const tipo = Number(meta?.type ?? velha?.type) || 0;
+  return {
+    quem: quem ? nomeDe(quem, null) : "",
+    comando: String(velha?.commandName || meta?.name || "").split(" ")[0],
+    tipo: tipo === 2 ? "comando" : tipo === 3 ? "botao" : tipo === 5 ? "formulario" : "outro",
   };
 }
 
@@ -597,6 +664,17 @@ async function atender(req, res) {
       if (!ch.recipient && ch.recipientId && c.users?.fetch) await c.users.fetch(ch.recipientId).catch(() => {});
     }));
     return responder(res, 200, { conversas: privadosParaVisao(c.channels.cache) }, cab);
+  }
+
+  /* O perfil de uma pessoa: a conta, os servidores em comum com a CYRON e o
+     que ela tem na CYRON. So' entra se o index entregou a funcao. */
+  if (rota === "GET /visao/pessoa") {
+    if (typeof d.pessoa !== "function") return responder(res, 404, { erro: "nao existe" }, cab);
+    const u = url.searchParams.get("u") || "";
+    if (!ehId(u)) return responder(res, 400, { erro: "pessoa invalida" }, cab);
+    const p = await d.pessoa(u).catch(() => null);
+    if (!p) return responder(res, 404, { erro: "nao achei essa pessoa" }, cab);
+    return responder(res, 200, p, cab);
   }
 
   /* As estatisticas de um servidor, para a tela que abre ao toca-lo no app.

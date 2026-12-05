@@ -15935,7 +15935,7 @@ function conferirCartao(onde, embed, componentes = []) {
     } finally { srv.close(); }
   }
 
-  verdade("o index.js liga a Visão", /ligarVisao\(\{ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem \}\)/.test(fonte));
+  verdade("o index.js liga a Visão", /ligarVisao\(\{ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp \}\)/.test(fonte));
   const fly = readFileSync(`${aqui}/fly.toml`, "utf8");
   verdade("o Fly entrega a porta da Visão", new RegExp(`internal_port = ${V.PORTA_DA_VISAO}\\b`).test(fly));
   verdade("e NUNCA desliga a máquina por falta de visita", /auto_stop_machines = "off"/.test(fly) && /min_machines_running = 1/.test(fly));
@@ -19382,6 +19382,75 @@ process.on("exit", () => {
   verdade("o código sai do gerador seguro do banco, sem random()", /extensions\.gen_random_bytes\(8\)/.test(sql) && !/\brandom\(\)/.test(sql.replace(/--.*$/gm, "")));
   verdade("e só o bot pode criar código", /revoke all on function public\.cyron_criar_codigos[^;]*from public, anon, authenticated/.test(sql) &&
     /grant execute on function public\.cyron_criar_codigos[^;]*to service_role/.test(sql));
+}
+
+/* ====== O PERFIL DE UMA PESSOA NO APP (05/12/2026) ======
+ * Servidores em comum com a CYRON e o que a pessoa tem nela. */
+{
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  const vis = semComentarios(readFileSync(`${aqui}/visao.js`, "utf8"));
+  const antes = { PermissionFlagsBits: globalThis.PermissionFlagsBits };
+  globalThis.PermissionFlagsBits ??= { ManageGuild: 32n };
+  try {
+    const P = carregar(["LINGUAS_MENU", "NIVEIS_XP_BASE", "nivelDoXp", "resumoDaPessoa"].filter((n) => idx.includes(n)));
+    const user = { id: "111", username: "ana_k", globalName: "Ana", bot: false, createdTimestamp: Date.parse("2021-03-04T00:00:00Z"),
+      displayAvatarURL: () => "https://cdn/av.png", bannerURL: () => null, hexAccentColor: "#ff00aa" };
+    const g = (id, nome, ownerId) => ({ id, name: nome, ownerId, iconURL: () => "" });
+    const membro = (apelido, entrou, adm) => ({ nickname: apelido, joinedTimestamp: entrou, permissions: { has: () => adm } });
+    const r = P.resumoDaPessoa(user, [
+      { guild: g("g2", "Reino 2", "999"), membro: membro("", 200, false) },
+      { guild: g("g1", "Aliança TOP", "111"), membro: membro("Rainha", 100, true) },
+    ], { idioma: "es", xp: [{ guild_id: "g1", xp: 0 }], colecao: [{ quantidade: 2 }, { quantidade: 3 }],
+      diario: { sequencia: 4, melhor: 9 }, perfil: { votos: 7 }, duelos: [{ vitorias: 3, derrotas: 1 }, { vitorias: 2, derrotas: 2 }] });
+    ok("nome, @ e quando criou a conta", [r.nome, r.usuario, new Date(r.criada).getUTCFullYear()].join("|"), "Ana|ana_k|2021");
+    ok("o idioma escolhido, com nome e bandeira", `${r.idioma.bandeira} ${r.idioma.nome}`, "🇪🇸 Español");
+    ok("servidores em comum, do mais antigo para o mais novo", r.comuns.map((c) => c.nome).join(","), "Aliança TOP,Reino 2");
+    verdade("dono, ADM, apelido e nível em cada um", r.comuns[0].dono && r.comuns[0].adm && r.comuns[0].apelido === "Rainha" &&
+      r.comuns[0].nivel !== null && r.comuns[1].nivel === null && !r.comuns[1].dono);
+    ok("o que ela tem na CYRON", JSON.stringify(r.cyron), JSON.stringify({ cartas: 5, cartasUnicas: 2, sequencia: 4, melhorSequencia: 9, votos: 7, vitorias: 5, derrotas: 3 }));
+    ok("sem nada na CYRON: tudo zero, sem idioma", JSON.stringify([P.resumoDaPessoa(user).cyron.cartas, P.resumoDaPessoa(user).idioma, P.resumoDaPessoa(user).comuns.length]), "[0,null,0]");
+  } finally {
+    Object.assign(globalThis, antes);
+  }
+  verdade("a rota confere a pessoa e só existe com a função do index",
+    /rota === "GET \/visao\/pessoa"[\s\S]{0,200}typeof d\.pessoa !== "function"[\s\S]{0,200}if \(!ehId\(u\)\) return responder\(res, 400/.test(vis));
+  verdade("a rota fica depois da conferência do dono", vis.indexOf('rota === "GET /visao/pessoa"') > vis.indexOf("if (!dono) return responder(res, 403"));
+  verdade("o index entrega a função ao app", /ligarVisao\(\{[^}]*pessoa: pessoaDoApp \}\)/.test(idx));
+}
+
+/* ====== O APP MOSTRA OS BOTÕES, OS CARTÕES NOVOS E DE ONDE VEIO (05/12/2026) ====== */
+{
+  const V = await import("./visao.js");
+  const b = V.componentesParaVisao([
+    { type: 1, components: [
+      { type: 2, style: 2, custom_id: "dm:inicio", label: "Voltar ao começo", emoji: { name: "↩️" } },
+      { type: 2, style: 5, url: "https://discord.gg/x", label: "Suporte" },
+      { type: 2, style: 5, url: "javascript:alert(1)", label: "Mau" },
+      { type: 3, custom_id: "x", placeholder: "Escolha a língua", options: [] },
+    ] },
+    { type: 17, accent_color: 0x9b6bff, components: [
+      { type: 9, components: [{ type: 10, content: "## Painel da CYRON" }], accessory: { type: 11, media: { url: "https://cdn.discordapp.com/emojis/1.png", proxy_url: "https://media.discordapp.net/x.png" } } },
+      { type: 12, items: [{ media: { url: "https://cdn.discordapp.com/a.png" } }] },
+      { type: 14 },
+      { type: 1, components: [{ type: 2, style: 1, custom_id: "hub:c:duelo", label: "Duelo", emoji: { id: "123456789012345678", name: "cy_duelo", animated: true } }] },
+    ] },
+  ]);
+  ok("botões da fila: rótulo, emoji, link só http", JSON.stringify(b[0].itens.slice(0, 3).map((i) => [i.rotulo, i.emoji?.texto || "", i.url])),
+    JSON.stringify([["Voltar ao começo", "↩️", ""], ["Suporte", "", "https://discord.gg/x"], ["Mau", "", ""]]));
+  verdade("menu vira \"lista\" com o texto dele", b[0].itens[3].lista === true && b[0].itens[3].rotulo === "Escolha a língua");
+  ok("o cartão novo (V2) chega com cor e os blocos dentro", [b[1].tipo, b[1].cor, b[1].blocos.map((x) => x.tipo).join(",")].join("|"),
+    "cartao|#9b6bff|secao,imagens,linha,botoes");
+  ok("a seção traz o texto e a miniatura do Discord", [b[1].blocos[0].texto, b[1].blocos[0].miniatura].join("|"), "## Painel da CYRON|https://media.discordapp.net/x.png");
+  ok("emoji do aplicativo vira imagem do Discord", b[1].blocos[3].itens[0].emoji.url, "https://cdn.discordapp.com/emojis/123456789012345678.gif?size=48");
+  ok("componente que vem com toJSON (discord.js) também", V.componentesParaVisao([{ toJSON: () => ({ type: 10, content: "oi" }) }])[0].texto, "oi");
+  ok("sem componentes: lista vazia", V.componentesParaVisao(undefined).length, 0);
+
+  ok("resposta de comando: quem usou e qual", JSON.stringify(V.interacaoParaVisao({ interaction: { type: 2, commandName: "help", user: { username: "ana", globalName: "Ana" } } })),
+    JSON.stringify({ quem: "Ana", comando: "help", tipo: "comando" }));
+  ok("toque num botão", V.interacaoParaVisao({ interactionMetadata: { type: 3, user: { username: "bob" } } }).tipo, "botao");
+  ok("mensagem comum: nada", V.interacaoParaVisao({}), null);
+  const m = V.mensagemParaVisao({ id: "1", author: { id: "2", username: "CYRON", bot: true }, content: "", embeds: [], components: [{ type: 10, content: "oi" }] });
+  verdade("a mensagem leva os componentes e a origem para o app", Array.isArray(m.componentes) && m.componentes[0].texto === "oi" && m.interacao === null);
 }
 
 resumiu = true;
