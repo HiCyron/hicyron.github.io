@@ -35,7 +35,7 @@ export function normalizar(texto) {
 const NAO_DIZEM = new Set(normalizar([
   "a o os as um uma uns umas de do da dos das no na nos nas em para pra pro por pelo pela com e ou que eu voce vc voces",
   "meu minha meus minhas seu sua seus suas se me te lhe como qual quais quero queria saber posso consigo fazer faz",
-  "tem ter ser esta estou isso essa esse aqui ai la cyron bot oi ola funciona funcionam sobre algum alguma favor",
+  "tem ter ser esta estou isso essa esse aqui ai la cyron bot oi ola funciona funcionam sobre algum alguma favor faco",
   "the an to of in on for with and or i you my your me how what do does can could is it this that please pls want",
   "know work works about some hi hello", "el la los las un una del para por con y yo tu mi mis su sus cual puedo quiero",
   "es esta como funciona hola",
@@ -132,7 +132,7 @@ const daDuvida = (titulo) => {
 export const SEMENTES = [
   { assunto: "instalar",
     perguntas: {
-      pt: ["como instalar a cyron", "como instalo a cyron no servidor", "como coloco a cyron no meu servidor", "instalar no servidor", "como adicionar o bot", "como adiciono a cyron", "quero instalar a cyron", "link para adicionar a cyron", "como convidar a cyron"],
+      pt: ["como instalar a cyron", "como instalo", "como instalo a cyron no servidor", "como coloco a cyron no meu servidor", "instalar no servidor", "como adicionar o bot", "como adiciono a cyron", "quero instalar a cyron", "link para adicionar a cyron", "como convidar a cyron"],
       en: ["how do i install cyron", "how to add cyron to my server", "how do i add the bot", "invite link", "how do i invite cyron", "add cyron to my server"],
       es: ["como instalar cyron", "como agrego el bot a mi servidor", "como añadir cyron", "link para invitar a cyron", "como invito a cyron"],
     },
@@ -166,7 +166,7 @@ export const SEMENTES = [
   { assunto: "precos",
     perguntas: {
       pt: ["quanto custa", "qual o preço", "quais sao os planos", "planos e preços", "e pago", "valor do plano", "quanto custa o pro", "e gratis", "e de graça", "tem plano gratis"],
-      en: ["how much does it cost", "what are the plans", "pricing", "is it paid", "price", "is it free", "is cyron free", "free plan"],
+      en: ["how much does it cost", "how much", "what are the plans", "pricing", "is it paid", "price", "is it free", "is cyron free", "free plan"],
       es: ["cuanto cuesta", "cuales son los planes", "precio", "es de pago", "es gratis", "es gratuito", "plan gratis"],
     },
     respostas: {
@@ -264,15 +264,58 @@ const ORDEM_DAS_LINGUAS = ["pt", "en", "es"];
 const FRASES_POR_LINGUA = ORDEM_DAS_LINGUAS.flatMap((idioma) => SEMENTES.flatMap((s) =>
   (s.perguntas[idioma] || []).map((f) => ({ s, idioma, inteira: SEM_NOME(normalizar(f)), chave: chaveDaPergunta(f) }))));
 
+/* ---------------- em que língua veio a pergunta ----------------
+
+   (dono, 05/12/2026: "Como eu instalo ?" ganhou a resposta em inglês.)
+   "instalo" é mais parecido com o "install" das perguntas em inglês do que
+   com "instalar" -- a parecença acha o ASSUNTO, mas não diz a LÍNGUA. Quem
+   diz são as palavrinhas em volta: "eu", "meu", "não" só existem em
+   português; "how", "my", "the", em inglês. Língua fora destas três (francês,
+   turco...) não usa as prontas: a IA responde na língua da pessoa. */
+const MARCAS = {
+  pt: "eu voce vc voces meu minha meus minhas nao sim um uma uns umas os do da dos das no na nos nas pra com isso esse essa tem quero posso consigo sou estou ta qual quais onde quanto quando pq obrigado faco coloco instalo mudo troco ela ele aqui tudo",
+  en: "i you my your the is are do does how what can could where when which it this that to of in on with please thanks want need have an",
+  es: "yo mi mis el los las un una puedo quiero cual cuales donde cuanto hay tengo necesito gracias hola del al lo le con cambio elijo agrego traduzco",
+  fr: "je mon est les des pour comment quoi combien peux veux installer avec c j l d qu",
+  de: "ich wie mein meine ist der die das kann was und nicht bitte ein eine mit",
+  it: "io il mio posso cosa che sono voglio grazie gli della per",
+  tr: "nasil nasıl ben benim ne nedir kac kaç bu bir ve icin için",
+  id: "bagaimana saya aku apa cara berapa bisa tidak yang dan ini itu",
+};
+const MARCAS_POR_LINGUA = Object.fromEntries(Object.entries(MARCAS).map(([l, t]) => [l, new Set(normalizar(t).split(" "))]));
+
+/* "pt", "en", "es", "outra" (língua que não tem prontas) ou null (não deu
+   para saber). Pura. */
+export function linguaDaPergunta(texto) {
+  const bruto = String(texto || "");
+  if (/[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]/u.test(bruto)) return "outra"; // outra escrita: coreano, árabe...
+  if (/[ãõç]/i.test(bruto)) return "pt";
+  if (/[ñ¿¡]|\b(cómo|qué|cuál|dónde|cuánto)\b/i.test(bruto)) return "es";
+  const palavras = normalizar(bruto).split(" ");
+  const pontos = Object.entries(MARCAS_POR_LINGUA)
+    .map(([l, m]) => [l, palavras.filter((w) => m.has(w)).length])
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  if (!pontos.length || (pontos[1] && pontos[1][1] === pontos[0][1])) return null;
+  return ORDEM_DAS_LINGUAS.includes(pontos[0][0]) ? pontos[0][0] : "outra";
+}
+
 /* { assunto, idioma, resposta (com os {marcadores}) } ou null. Pura.
-   Primeiro pelas palavras que dizem do que é a pergunta; empate fica com a
-   primeira língua da lista (português, depois inglês e espanhol), porque
-   "como instalar" é igual nas duas. A frase inteira só decide quando a
-   pergunta não tem palavra nenhuma assim ("como funciona?"). */
+   Primeiro pelas palavras que dizem do que é a pergunta (o ASSUNTO), nas
+   frases de todas as línguas; a resposta sai na língua da PERGUNTA. Sem dar
+   para saber a língua, vale a da frase que bateu (empate fica com o
+   português, porque "como instalar" é igual em espanhol). A frase inteira
+   só decide quando a pergunta não tem palavra nenhuma que diga do que é
+   ("como funciona?"). */
 export function semente(texto) {
   const t = String(texto || "").trim();
   if (!t || t.length > PRONTA_MAX) return null;
-  const achou = (f) => ({ assunto: f.s.assunto, idioma: f.idioma, resposta: f.s.respostas[f.idioma] });
+  const lingua = linguaDaPergunta(t);
+  if (lingua === "outra") return null;
+  const achou = (f) => {
+    const idioma = lingua || f.idioma;
+    return { assunto: f.s.assunto, idioma, resposta: f.s.respostas[idioma] };
+  };
   const chave = chaveDaPergunta(t);
   if (chave.length >= 4) {
     let melhor = null, nota = 0;
@@ -284,7 +327,8 @@ export function semente(texto) {
     if (melhor && nota >= LIMIAR_SEMENTE) return achou(melhor);
   }
   const inteira = SEM_NOME(normalizar(t));
-  const exata = FRASES_POR_LINGUA.find((f) => f.inteira === inteira);
+  const exata = FRASES_POR_LINGUA.find((f) => f.inteira === inteira && (!lingua || f.idioma === lingua)) ||
+    FRASES_POR_LINGUA.find((f) => f.inteira === inteira);
   return exata ? achou(exata) : null;
 }
 

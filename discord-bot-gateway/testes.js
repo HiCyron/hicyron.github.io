@@ -13025,7 +13025,7 @@ function conferirCartao(onde, embed, componentes = []) {
     "IA_RESPOSTA_MAX", "IA_FILA_MAX", "IA_CONVERSAS_MAX", "IA_TRADUZIR", "HOSTS_DA_IA", "conversasDaIA", "perguntasHoje",
     "usoDaIA", "chaveDaIA", "tetoDaIA", "COMECOS_DE_PERGUNTA", "parecePergunta", "vaiParaAIA",
     "GOLPES_DO_MENU_DE_CONTEXTO", "roteiroDaIA", "primeiraFrase", "roteiroGuardado", "fraseDoBeta", "linksDoRoteiro", "trocarNaLingua", "roteiroAtual", "versaoDoRoteiro", "OUTROS_NOMES_DOS_HEROIS",
-    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "lembrarConversa", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
+    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "lembrarConversa", "MARCA_DA_ORIGEM", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
     "conferirChaveDaIA", "janelaDaIA", "iaPronta", "TRADUZIR_A_PERGUNTA"]);
   /* A instalação na conta liga na partida (ligarNaConta); aqui ela começa
      desligada, como num bot que ainda não conseguiu falar com o Discord. */
@@ -13183,8 +13183,9 @@ function conferirCartao(onde, embed, componentes = []) {
   ok("na conversa aberta, \"obrigado\" tem resposta pronta", await IA.responderComIA(dm(), "obrigado"), "respondeu");
   verdade("de nada, sem chamar a Groq", falado.at(-1).content.startsWith("De nada!") && chamadas.length === antesDaPronta);
   ok("quem chega com um \"oi\" recebe um oi de volta, sem paredão de funções", await IA.responderComIA(dm("u-oi"), "oi"), "respondeu");
-  verdade("pronto, na língua dela, e sem gastar a IA", falado.at(-1).content === "Oi! 😊 Como posso te ajudar com a CYRON?" && chamadas.length === antesDaPronta);
-  ok("\"merhaba\" ganha resposta em turco", (await IA.responderComIA(dm("u-tr"), "merhaba"), falado.at(-1).content), "Merhaba! 😊 CYRON ile ilgili nasıl yardımcı olabilirim?");
+  verdade("pronto, na língua dela, e sem gastar a IA", falado.at(-1).content.startsWith("Oi! 😊 Como posso te ajudar com a CYRON?") && chamadas.length === antesDaPronta);
+  verdade("com a marca ⚡ de resposta pronta", falado.at(-1).content.endsWith("\n-# ⚡ CYRON AI"));
+  ok("\"merhaba\" ganha resposta em turco", (await IA.responderComIA(dm("u-tr"), "merhaba"), falado.at(-1).content.split("\n")[0]), "Merhaba! 😊 CYRON ile ilgili nasıl yardımcı olabilirim?");
   fila.push(resposta(200, { choices: [{ message: { content: "No painel, em Eventos." } }] }));
   await IA.responderComIA(dm("u-oi"), "como ligo a agenda?");
   ok("e a continuação leva o oi junto (ela lembra da conversa)", chamadas.at(-1).corpo.messages.slice(1).map((m) => m.role), ["user", "assistant", "user"]);
@@ -13195,6 +13196,7 @@ function conferirCartao(onde, embed, componentes = []) {
   ok("pergunta comum: resposta pronta", await IA.responderComIA(dm("u-preco"), "quanto custa?"), "respondeu");
   verdade("com o preço de verdade (real e dólar) e sem a Groq",
     falado.at(-1).content.includes("R$ 9,90 ou US$ 2 por mês") && chamadas.length === antesDaPronta);
+  verdade("o cache pronto leva a marca ⚡", /\n-# ⚡ CYRON AI$/.test(falado.at(-1).content));
   await IA.responderComIA(dm("u-en"), "how much does it cost?");
   verdade("em inglês, em inglês e só em dólar", falado.at(-1).content.includes("US$ 2 a month") && !falado.at(-1).content.includes("R$"));
   verdade("nenhum {marcador} sobra na resposta pronta", !/\{[a-z_]+\}/.test(falado.at(-1).content));
@@ -13205,6 +13207,7 @@ function conferirCartao(onde, embed, componentes = []) {
   antesDaPronta = chamadas.length;
   ok("pergunta que a memória sabe: responde", await IA.responderComIA(dm("u-mem"), "como ligo a agenda do jogo?"), "respondeu");
   verdade("com a resposta guardada, sem a Groq", falado.at(-1).content.startsWith("Da memória!") && chamadas.length === antesDaPronta);
+  verdade("a memória leva a marca 🧠", /\n-# 🧠 CYRON AI$/.test(falado.at(-1).content));
   ok("e procurou pela chave da pergunta, na versão do roteiro de agora", rpcs.at(-1),
     ["cyron_ia_lembrar", { p_chave: chaveDaPergunta("como ligo a agenda do jogo?"), p_versao: IA.versaoDoRoteiro(), p_limiar: IA.MEMORIA_LIMIAR }]);
   verdade("a resposta da memória tem 👍 e 👎", ["dm:ia-nota:7:1", "dm:ia-nota:7:0"].every((id) =>
@@ -13218,6 +13221,7 @@ function conferirCartao(onde, embed, componentes = []) {
   const linhaGuardada = guardadas[0]?.[1] || {};
   ok("só pergunta, chave, resposta e versão: nada de quem perguntou", Object.keys(linhaGuardada).sort(), ["chave", "pergunta", "resposta", "versao"]);
   verdade("e a resposta guardada já ganha 👍/👎", falado.at(-1).components[0].components.some((c) => c.custom_id === "dm:ia-nota:99:0"));
+  verdade("a resposta que a IA pensou agora leva a carinha (aqui, a reserva 🤖)", /\n-# 🤖 CYRON AI$/.test(falado.at(-1).content));
   guardadas.length = 0;
   fila.push(resposta(200, { choices: [{ message: { content: "Fale com o suporte." } }] }));
   await IA.responderComIA(dm("u-num"), "meu servidor 1234 não liga a agenda?");
@@ -14813,7 +14817,8 @@ function conferirCartao(onde, embed, componentes = []) {
     ["lembrete do evento no privado (grande, no canto)", /\.\.\.fotoDaCyron\("aceno"\),\s*\.\.\.\(ev\.gif_url/],
     ["erro do lado dela", /\$\{emojiDaCyron\("chorando", "❌"\)\} Algo falhou aqui do meu lado/],
     ["carta do dia já pega", /\$\{emojiDaCyron\("zzz", "⏳"\)\} Você já pegou a carta de hoje/],
-    ["resposta da IA no privado", /-# \$\{emojiDaCyron\("piscadinha", "🤖"\)\} CYRON AI/],
+    /* A carinha marca a resposta que a IA pensou agora (⚡ e 🧠 são as prontas e a memória). */
+    ["resposta da IA no privado", /ia: \(\) => emojiDaCyron\("piscadinha", "🤖"\)/],
     ["idioma salvo (grande, no canto)", /title: "🌐 Idioma salvo!", \.\.\.fotoDaCyron\("amei"\)/],
     ["primeira página do /help (grande, no canto)", /title: "🌐 CYRON — Ajuda", \.\.\.fotoDaCyron\("aceno"\)/],
   ]) verdade(`${onde}: a carinha dela, com o emoji de antes de reserva`, regra.test(limpo));
@@ -19725,6 +19730,14 @@ process.on("exit", () => {
   ok("duelo não pega a resposta geral", P.semente("como funciona o duelo?"), null);
   ok("imagem não pega a de mensagem", P.semente("como traduzir uma imagem?"), null);
   ok("pergunta comprida vai para a IA", P.semente("como instalar ".repeat(20)), null);
+  /* "Como eu instalo ?" ganhou a resposta em inglês (05/12/2026): o assunto vem
+     da parecença, a língua vem das palavrinhas em volta. */
+  ok("a resposta sai na língua da pergunta", [P.semente("Como eu instalo ?")?.assunto, P.semente("Como eu instalo ?")?.idioma], ["instalar", "pt"]);
+  ok("inglês continua inglês", P.semente("how do I install it?")?.idioma, "en");
+  ok("espanhol pelo acento do cómo", P.semente("cómo instalo cyron")?.idioma, "es");
+  ok("francês não usa as prontas (a IA responde em francês)", P.semente("comment installer cyron ?"), null);
+  ok("como faço pra pagar", P.semente("como faço pra pagar?")?.assunto, "pagar");
+  ok("língua da pergunta", ["eu quero instalar", "how do i", "¿puedo?", "comment je fais", "안녕"].map(P.linguaDaPergunta), ["pt", "en", "es", "outra", "outra"]);
   verdade("a parecença é a do pg_trgm (0 a 1, simétrica)", P.parecenca("instalar", "instalar") === 1 &&
     P.parecenca("instalo servidor", "instalar") === P.parecenca("instalar", "instalo servidor") && P.parecenca("", "x") === 0);
   /* A resposta em português é a mesma das DÚVIDAS do roteiro. */
