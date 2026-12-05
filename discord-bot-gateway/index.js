@@ -34,6 +34,7 @@ import { ligarSuporte, exigirSuporte, montarSuporte, guildDoSuporte, cliqueSupor
   nomeNoIdioma, ordemNoSuporte, garantirConvite, LINK_DO_CONTATO, publicarNota } from "./suporte.js";
 import { ligarVisao } from "./visao.js";
 import { vestirCarga, cargaDoPedido, emojisComuns } from "./emojis-cyron.js";
+import { cumprimento, semente, chaveDaPergunta, podeGuardar } from "./respostas-prontas.js";
 import { acharHeroi, sugestoesDeHeroi, fichaDoHeroi, svgDoRetrato, TEXTOS_DA_FICHA, normalizar as normalizarHeroi,
   TEXTOS_DO_URSO, heroisDoUrso, dicasDoUrso, fichaDoUrso, svgDoUrso, HEROIS, melhorUso, dicasDoHeroi, textoParaOJogo,
   LIVRO, TEXTOS_DO_LIVRO, diaDoLivro, paginaDoDia, paginaDoClique, botoesDoLivro } from "./herois.js";
@@ -369,6 +370,10 @@ const GUARDO_POR = [
      expulso nao tem varredura, e o que ficou pra tras nao pode ficar pra
      sempre. A presenca vai junto, por cascata. */
   ["cyron_evento", 30, "os eventos e quem se inscreveu"],
+  /* A memória da IA do privado: pergunta geral e resposta, sem nome nem ID.
+     Conta do último uso -- a que ninguém mais pergunta (ou de um roteiro
+     antigo, que não é mais usada) some sozinha. */
+  ["cyron_ia_memoria", 90, "as respostas que a IA aprendeu", "usado_em"],
 ];
 
 async function sbPatch(caminho, corpo) {
@@ -28911,6 +28916,7 @@ async function cliqueNoPrivado(inter) {
   /* Este responde com uma mensagem nova (o menu de traducao), e nao troca o
      cartao: a resposta da IA fica onde esta'. */
   if (inter.customId === TRADUZIR_A_PERGUNTA) return traduzirAPergunta(inter);
+  if (inter.customId.startsWith(NOTA_DA_MEMORIA)) return notaDaMemoria(inter);
   /* Reconhece o clique antes de qualquer traducao, pelo mesmo motivo do
      seletor de idioma: montar uma tela nova pode passar dos 3 segundos que o
      Discord da', e a pessoa veria "Esta interação falhou" num botao que
@@ -29033,7 +29039,7 @@ const HOSTS_DA_IA = ["hicyron.github.io", "discord.gg", "discord.com"];
 
 const conversasDaIA = new Map();      // userId -> { msgs, ultima }
 const perguntasHoje = new Map();      // userId -> { dia, n }
-const usoDaIA = { dia: "", perguntas: 0, respostas: 0, semFolego: 0, falhas: 0, tokens: 0, entrada: 0, emCache: 0 };
+const usoDaIA = { dia: "", perguntas: 0, respostas: 0, semFolego: 0, falhas: 0, tokens: 0, entrada: 0, emCache: 0, prontas: 0, memoria: 0 };
 
 async function chaveDaIA() {
   const doCofre = String(process.env.IA_CHAVE || "").trim();
@@ -29179,15 +29185,54 @@ function primeiraFrase(texto) {
    entra no cache da Groq (mais barato e fora do limite por minuto). So'
    muda quando muda um link ou o beta. */
 const roteiroGuardado = { chave: "", texto: "" };
-function roteiroAtual() {
+/* A frase do beta, na língua da resposta (o roteiro usa a de português). */
+function fraseDoBeta(idioma = "pt") {
   const ate = venceEm(BETA_ATE);
-  const beta = BETA || ate ? "Agora a CYRON está em beta: todo servidor tem a Aliança liberada de graça" +
-    (ate ? ` até ${new Date(ate).toISOString().slice(0, 10).split("-").reverse().join("/")}.` : " enquanto o beta durar.") : "";
-  const links = { convite: client.user ? linkDeConvite() : "", conta: client.user && contaLigada ? linkDaConta() : "",
-    suporte: SUPORTE.link || "", beta };
+  if (!BETA && !ate) return "";
+  const data = ate ? new Date(ate).toISOString().slice(0, 10).split("-").reverse().join("/") : "";
+  if (idioma === "en") return `Right now CYRON is in beta: every server gets Alliance for free ${data ? `until ${data}` : "while the beta lasts"}.`;
+  if (idioma === "es") return `Ahora CYRON está en beta: todo servidor tiene Alianza gratis ${data ? `hasta ${data}` : "mientras dure la beta"}.`;
+  return "Agora a CYRON está em beta: todo servidor tem a Aliança liberada de graça" + (data ? ` até ${data}.` : " enquanto o beta durar.");
+}
+
+function linksDoRoteiro() {
+  return { convite: client.user ? linkDeConvite() : "", conta: client.user && contaLigada ? linkDaConta() : "",
+    suporte: SUPORTE.link || "", beta: fraseDoBeta("pt") };
+}
+
+/* Os {marcadores} das respostas prontas, na língua delas: o preço em
+   português leva real e dólar; em inglês e espanhol, só o dólar. */
+function trocarNaLingua(texto, idioma = "pt") {
+  const l = linksDoRoteiro();
+  const preco = (f) => idioma === "pt"
+    ? `${PRECOS[f].pt.replace("/mês", "")} ou ${PRECOS[f].en.replace("/mês", "")} por mês`
+    : `${PRECOS[f].en.replace("/mês", "")} ${idioma === "es" ? "al mes" : "a month"}`;
+  const falta = { pt: ["(o link está no servidor de suporte)", "(o link está no site)"],
+    en: ["(the link is in the support server)", "(the link is on the website)"],
+    es: ["(el enlace está en el servidor de soporte)", "(el enlace está en el sitio)"] }[idioma] || [];
+  return String(texto || "")
+    .replaceAll("{convite}", l.convite || falta[0] || "")
+    .replaceAll("{suporte}", l.suporte || falta[1] || "")
+    .replaceAll("{site}", SITE_DO_CYRON)
+    .replaceAll("{contato}", LINK_DO_CONTATO)
+    .replaceAll("{preco_pro}", preco("pro"))
+    .replaceAll("{preco_alianca}", preco("alianca"))
+    .replaceAll("{beta}", fraseDoBeta(idioma))
+    .replace(/[ \t]+$/gm, "").trim();
+}
+
+function roteiroAtual() {
+  const links = linksDoRoteiro();
   const chave = JSON.stringify(links);
   if (roteiroGuardado.chave !== chave) Object.assign(roteiroGuardado, { chave, texto: roteiroDaIA(links) });
   return roteiroGuardado.texto;
+}
+
+/* A versão do roteiro de agora: a memória só responde com o que aprendeu
+   nesta versão. Mudou o bot (um preço, uma função), a memória antiga para de
+   ser usada e some sozinha (GUARDO_POR). */
+function versaoDoRoteiro() {
+  return createHash("sha256").update(roteiroAtual()).digest("hex").slice(0, 12);
 }
 
 /* O resumo do duelo (vida, energia, habilidades, patentes, heróis). Saiu do
@@ -29363,9 +29408,37 @@ async function responderComIA(msg, texto, agora = Date.now()) {
 
   const dia = hojeISO();
   if (usoDaIA.dia !== dia) {
-    Object.assign(usoDaIA, { dia, perguntas: 0, respostas: 0, semFolego: 0, falhas: 0, tokens: 0, entrada: 0, emCache: 0 });
+    Object.assign(usoDaIA, { dia, perguntas: 0, respostas: 0, semFolego: 0, falhas: 0, tokens: 0, entrada: 0, emCache: 0, prontas: 0, memoria: 0 });
     perguntasHoje.clear();
   }
+  /* Antes da IA, o que não gasta nada (dono, 05/12/2026: "gostaria que ela
+     nem gastasse token"): o cumprimento, a pergunta comum (respostas-prontas.js)
+     e o que a IA já respondeu antes (a memória, no banco). Nada disso conta no
+     teto da pessoa nem passa pela fila. */
+  const jaConversou = conversasDaIA.get(eu)?.msgs || [];
+  const oi = cumprimento(texto);
+  if (oi) {
+    usoDaIA.prontas++;
+    lembrarConversa(eu, jaConversou, texto, oi.resposta);
+    await falarNoPrivado(msg, { content: oi.resposta });
+    return "respondeu";
+  }
+  const comum = semente(texto);
+  if (comum) {
+    usoDaIA.prontas++;
+    const resposta = trocarNaLingua(comum.resposta, comum.idioma);
+    lembrarConversa(eu, jaConversou, texto, resposta);
+    await falarNoPrivado(msg, cartaDaResposta(resposta));
+    return "respondeu";
+  }
+  const lembrada = await lembrarDaMemoria(texto);
+  if (lembrada) {
+    usoDaIA.memoria++;
+    lembrarConversa(eu, jaConversou, texto, lembrada.resposta);
+    await falarNoPrivado(msg, cartaDaResposta(lembrada.resposta, lembrada.id));
+    return "respondeu";
+  }
+
   /* Sem resposta da IA: o menu de assuntos, com uma frase honesta em cima. */
   const semIA = async (frase) => {
     const idioma = (await idiomaEscolhido(eu)) || "en";
@@ -29422,19 +29495,83 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   }
   const resposta = limparRespostaDaIA(r.texto);
   usoDaIA.respostas++;
+  lembrarConversa(eu, historico, texto, resposta);
+  /* A primeira pergunta de uma conversa, quando é geral, vai para a memória:
+     da próxima vez, quem perguntar parecido recebe sem gastar a IA. A do meio
+     da conversa não: "e quanto custa?" depende do que veio antes. */
+  const memoriaId = !historico.length && podeGuardar(texto) ? await guardarNaMemoria(texto, resposta) : null;
+  /* O 🌐 e' a saida de quem so' queria traduzir uma frase com "?": a IA
+     respondeu, mas a pessoa ainda pode pedir a traducao do que mandou. */
+  await falarNoPrivado(msg, cartaDaResposta(resposta, memoriaId));
+  return "respondeu";
+}
+
+/* A conversa lembrada por 30 minutos (só na memória do bot): a IA precisa do
+   que veio antes para entender "e no PC?". A resposta pronta e a da memória
+   entram também, para a continuação fazer sentido. */
+function lembrarConversa(eu, historico, texto, resposta) {
   conversasDaIA.delete(eu);
   conversasDaIA.set(eu, { ultima: Date.now(),
     msgs: [...historico, { role: "user", content: texto }, { role: "assistant", content: resposta }].slice(-IA_TURNOS) });
   while (conversasDaIA.size > IA_CONVERSAS_MAX) conversasDaIA.delete(conversasDaIA.keys().next().value);
-  /* O 🌐 e' a saida de quem so' queria traduzir uma frase com "?": a IA
-     respondeu, mas a pessoa ainda pode pedir a traducao do que mandou. */
-  await falarNoPrivado(msg, { content: `${resposta}\n-# ${emojiDaCyron("piscadinha", "🤖")} CYRON AI`,
-    components: [{ type: 1, components: [botaoDeSuporte(),
-      { type: 2, style: 5, emoji: { name: "🗂️" }, label: "CYRON", url: `${SITE_DO_CYRON}recursos.html` },
-      /* Com nome (dono, 05/12/2026): só a carinha, ninguém sabia o que o botão
-         fazia, e o toque sem querer deixava um "Ler no seu idioma" solto. */
-      { type: 2, style: 2, custom_id: TRADUZIR_A_PERGUNTA, emoji: { name: "🌐" }, label: "Traduzir · Translate" }] }] });
-  return "respondeu";
+}
+
+/* A resposta do privado: o texto, a marca e os botões. Com `memoriaId`, ela
+   está na memória e ganha 👍/👎 -- o 👎 tira de lá. */
+const NOTA_DA_MEMORIA = "dm:ia-nota:";
+function cartaDaResposta(resposta, memoriaId = null) {
+  const botoes = [botaoDeSuporte(),
+    { type: 2, style: 5, emoji: { name: "🗂️" }, label: "CYRON", url: `${SITE_DO_CYRON}recursos.html` },
+    /* Com nome (dono, 05/12/2026): só a carinha, ninguém sabia o que o botão
+       fazia, e o toque sem querer deixava um "Ler no seu idioma" solto. */
+    { type: 2, style: 2, custom_id: TRADUZIR_A_PERGUNTA, emoji: { name: "🌐" }, label: "Traduzir · Translate" }];
+  if (memoriaId) {
+    botoes.push({ type: 2, style: 2, custom_id: `${NOTA_DA_MEMORIA}${memoriaId}:1`, emoji: { name: "👍" } },
+      { type: 2, style: 2, custom_id: `${NOTA_DA_MEMORIA}${memoriaId}:0`, emoji: { name: "👎" } });
+  }
+  return { content: `${resposta}\n-# ${emojiDaCyron("piscadinha", "🤖")} CYRON AI`, components: [{ type: 1, components: botoes }] };
+}
+
+/* ---------------- a memória da IA (cyron_ia_memoria, migração 032) ----------------
+
+   Pergunta geral e resposta, sem nome nem ID de quem perguntou. A busca é por
+   semelhança (pg_trgm), só na versão do roteiro de agora. Banco fora do ar não
+   cala ninguém: sem memória, a pergunta vai para a IA, como antes. */
+const MEMORIA_LIMIAR = 0.7;
+
+async function lembrarDaMemoria(texto) {
+  const t = String(texto || "").trim();
+  const chave = chaveDaPergunta(t);
+  if (t.length > 200 || chave.length < 6) return null;
+  const achadas = await Promise.resolve()
+    .then(() => rpc("cyron_ia_lembrar", { p_chave: chave, p_versao: versaoDoRoteiro(), p_limiar: MEMORIA_LIMIAR }))
+    .catch(() => null);
+  const a = Array.isArray(achadas) ? achadas[0] : null;
+  return a?.id && a?.resposta ? { id: a.id, resposta: String(a.resposta) } : null;
+}
+
+/* Guarda e devolve o id (para os botões 👍/👎), ou null. A mesma pergunta na
+   mesma versão não duplica: fica a primeira. */
+async function guardarNaMemoria(texto, resposta) {
+  const t = String(texto || "").trim();
+  if (!podeGuardar(t) || !resposta) return null;
+  const linha = { chave: chaveDaPergunta(t), pergunta: t, resposta: String(resposta).slice(0, IA_RESPOSTA_MAX), versao: versaoDoRoteiro() };
+  const feita = await Promise.resolve()
+    .then(() => sbPost("cyron_ia_memoria?on_conflict=versao,chave", linha, "resolution=ignore-duplicates"))
+    .catch((e) => { console.log("ia: não guardei na memória:", e?.message || e); return null; });
+  return Array.isArray(feita) && feita[0]?.id ? feita[0].id : null;
+}
+
+/* 👍/👎 numa resposta da memória. O botão some e fica o agradecimento. */
+async function notaDaMemoria(inter) {
+  const [, , id, boa] = inter.customId.split(":");
+  if (/^\d+$/.test(id || "")) await rpc("cyron_ia_nota", { p_id: Number(id), p_boa: boa === "1" }).catch(() => {});
+  const linhas = (inter.message?.components || []).map((l) => ({ type: 1, components: (l.components || [])
+    .filter((c) => !String(c.customId || c.custom_id || "").startsWith(NOTA_DA_MEMORIA))
+    .map((c) => (typeof c.toJSON === "function" ? c.toJSON() : c)) }));
+  linhas.push({ type: 1, components: [{ type: 2, style: 2, custom_id: `${NOTA_DA_MEMORIA}feito`, disabled: true,
+    emoji: { name: boa === "1" ? "💖" : "📝" }, label: boa === "1" ? "Obrigada! · Thanks!" : "Anotado · Noted" }] });
+  return inter.update({ components: linhas.filter((l) => l.components.length) }).catch(() => {});
 }
 
 /* O 🌐 da resposta da IA: oferece a traducao da ultima coisa que a pessoa
@@ -29521,8 +29658,9 @@ async function resumoDaIA() {
   const a = await ajustes().catch(() => ({}));
   const temChave = !!(process.env.IA_CHAVE || a?.ia_chave);
   const estado = !temChave ? "⚪ sem chave" : a?.ia_ligada === "0" ? "⚪ desligada" : "🟢 ligada";
-  const hoje = usoDaIA.dia === hojeISO() ? usoDaIA : { perguntas: 0, respostas: 0, semFolego: 0, tokens: 0, entrada: 0, emCache: 0 };
+  const hoje = usoDaIA.dia === hojeISO() ? usoDaIA : { perguntas: 0, respostas: 0, semFolego: 0, tokens: 0, entrada: 0, emCache: 0, prontas: 0, memoria: 0 };
   return `${estado} · hoje: ${hoje.respostas}/${hoje.perguntas} respondidas` +
+    (hoje.prontas || hoje.memoria ? ` · ${hoje.prontas} prontas e ${hoje.memoria} da memória (0 token)` : "") +
     (hoje.semFolego ? ` · ${hoje.semFolego} sem fôlego` : "") +
     (hoje.tokens ? ` · ${Math.round(hoje.tokens / 1000)}k tokens (${Math.round((100 * hoje.emCache) / Math.max(1, hoje.entrada))}% da entrada em cache)` : "");
 }
