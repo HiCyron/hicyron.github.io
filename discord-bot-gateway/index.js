@@ -29166,7 +29166,7 @@ function roteiroDaIA({ convite = "", conta = "", suporte = "", beta = "" } = {})
     "DÚVIDAS COMUNS",
     ...DUVIDAS.map(([p, r]) => `- ${p}: ${trocar(r)}`),
     "",
-    "DUELO: luta em turnos entre heróis da história (/cyron → Diversão → Duelo). As regras vêm junto quando a pergunta é sobre ele.",
+    "DUELO: luta em turnos entre heróis (/cyron → Diversão → Duelo); as regras vêm com a pergunta.",
     "",
     `LINKS: site ${SITE_DO_CYRON} · funções ${SITE_DO_CYRON}recursos.html · passo a passo ${SITE_DO_CYRON}passos.html · ` +
       `privacidade ${SITE_DO_CYRON}privacidade.html · instalar ${convite || "(no servidor de suporte)"} · suporte ${suporte || "(no site)"}`,
@@ -29276,6 +29276,22 @@ const FALA_DO_DUELO = /duel|duelo|herói|heroi|hero|habilidad|skill|efeit|effect
 
 function dueloCitado(texto) {
   return FALA_DO_DUELO.test(String(texto || "")) ? `${regrasDoDuelo()}\n${detalheDoDuelo()}` : "";
+}
+
+/* O evento do jogo que a conversa cita (dono, 05/12/2026: logo depois do
+   lembrete do Urso, "Como funciona essa armadilha?" ganhou um "como posso te
+   ajudar?" -- a IA não sabia o que era a Armadilha do Urso). Vai junto a
+   mesma ficha conferida do botão "How it works" (eventos-jogo.js), e no Urso
+   as dicas conferidas do /urso (herois.js). Pura. */
+function eventoDoJogoCitado(texto) {
+  const t = String(texto || "");
+  if (/\b(urso|bear|armadilha|trap)\b/i.test(t.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))) {
+    return ["Armadilha do Urso (Bear Trap): o evento do Kingshot em que a aliança ataca o Urso com rallies. " +
+      "Na CYRON: /cyron → 📅 Eventos → Heróis do Urso mostra os melhores heróis, e o aviso do evento tem o botão Bear heroes.",
+    ...dicasDoUrso(heroisDoUrso())].join("\n");
+  }
+  const ev = eventoDoJogo(t);
+  return ev ? `${ev.nome} (evento do Kingshot): ${ev.como}\nDicas: ${(ev.dicas || []).join(" ")}` : "";
 }
 
 /* Os golpes dos herois que a conversa cita (pelo nome do heroi ou de uma
@@ -29461,7 +29477,7 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   const historico = (conversasDaIA.get(eu)?.msgs || []).slice(-IA_TURNOS);
   const anterior = historico.filter((m) => m.role === "user").slice(-1)[0]?.content || "";
   const consulta = [funcoesCitadas(`${anterior}\n${texto}`), golpesCitados(`${anterior}\n${texto}`),
-    dueloCitado(`${anterior}\n${texto}`)].filter(Boolean).join("\n");
+    dueloCitado(`${anterior}\n${texto}`), eventoDoJogoCitado(`${anterior}\n${texto}`)].filter(Boolean).join("\n");
   const mensagens = [
     { role: "system", content: roteiroAtual() },
     ...historico,
@@ -29502,7 +29518,8 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   /* A primeira pergunta de uma conversa, quando é geral, vai para a memória:
      da próxima vez, quem perguntar parecido recebe sem gastar a IA. A do meio
      da conversa não: "e quanto custa?" depende do que veio antes. */
-  const memoriaId = !historico.length && podeGuardar(texto) ? await guardarNaMemoria(texto, resposta) : null;
+  const memoriaId = !historico.length && podeGuardar(texto) && respostaQueServe(resposta)
+    ? await guardarNaMemoria(texto, resposta) : null;
   /* O 🌐 e' a saida de quem so' queria traduzir uma frase com "?": a IA
      respondeu, mas a pessoa ainda pode pedir a traducao do que mandou. */
   await falarNoPrivado(msg, cartaDaResposta(resposta, memoriaId));
@@ -29578,6 +29595,16 @@ async function lembrarDaMemoria(texto) {
     .catch(() => null);
   const a = Array.isArray(achadas) ? achadas[0] : null;
   return a?.id && a?.resposta ? { id: a.id, resposta: String(a.resposta) } : null;
+}
+
+/* Só resposta de verdade vai para a memória. "Como posso te ajudar?" ou "não
+   sei" guardados seriam a mesma não-resposta para todo mundo que perguntar
+   parecido (aconteceu com a Armadilha do Urso, 05/12/2026). Pura. */
+function respostaQueServe(resposta) {
+  const r = String(resposta || "").trim();
+  if (r.length < 60) return false;
+  if (/\?\s*$/.test(r) && r.split(/\s+/).length < 30) return false;
+  return !/n[aã]o sei|n[aã]o tenho (essa |esta )?informa|i don'?t know|i do not know|no s[eé]\b|no tengo (esa )?informaci/i.test(r);
 }
 
 /* Guarda e devolve o id (para os botões 👍/👎), ou null. A mesma pergunta na
