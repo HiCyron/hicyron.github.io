@@ -188,6 +188,9 @@ Object.assign(globalThis, carregar(["textoDoBot", "comoTextoDoBot", "ehTextoDoBo
 /* O contador de uso de cada funcao tambem: muitas funcoes testadas sozinhas
    chamam contarUso() logo na primeira linha. */
 Object.assign(globalThis, carregar(["USO_DE_FUNCAO", "contarUso"]));
+/* O DeepL na conversa: o cache e a fila das chaves do dono perguntam se a
+   tradução é de conversa (só olham as chaves quando é). */
+Object.assign(globalThis, carregar(["motorDaConversa", "ordemDasReservas", "deeplNaConversa", "tipoNoCache"]));
 /* As linguas da sala 🌍 (o que cada sala le, o que a origem escreve): o
    espelho, a correcao e o apagar consultam as duas em toda fala. */
 Object.assign(globalThis, carregar(["IDIOMA_DA_SALA_MUNDO", "idiomaQueLe", "idiomaQueEscreve"]));
@@ -19568,6 +19571,64 @@ process.on("exit", () => {
   verdade("o Discord e a recuperação chegam pelo mesmo caminho", /client\.on\("messageCreate", aoChegarMensagem\);/.test(idx));
   verdade("ao subir, a recuperação roda com a hora em que subi",
     /client\.once\("clientReady"[^]{0,2500}const subiuEm = Date\.now\(\);\s*setTimeout\(\(\) => recuperarFalasPerdidas\(subiuEm\)/.test(idx));
+}
+
+/* ====== O DEEPL NA CONVERSA (05/12/2026: o Azure traduziu "Like what you mean" ao pé da letra) ====== */
+{
+  const nomes = ["motoresDoDono", "estaDescansando", "estourouACota", "MOTORES", "anotarUso", "somarGasto", "porDeCastigo",
+    "tradutorFalhas", "DESCANSO_APOS_QUEDA", "doCache", "traduzir", "sbPost"];
+  const antes = Object.fromEntries(nomes.map((n) => [n, globalThis[n]]));
+  const azure = { tipo: "azure" }, deepl = { tipo: "deepl" };
+  ok("na conversa, o DeepL do dono vem na frente", ordemDasReservas([azure, deepl], true).map((r) => r.tipo), ["deepl", "azure"]);
+  ok("fora dela, a ordem de sempre", ordemDasReservas([azure, deepl], false).map((r) => r.tipo), ["azure", "deepl"]);
+  ok("a conversa leva o motor do servidor junto", motorDaConversa({ tipo: "auto", servidorId: "s" }), { tipo: "auto", servidorId: "s", conversa: true });
+
+  let descansando = new Set();
+  globalThis.motoresDoDono = () => [azure, deepl];
+  globalThis.estaDescansando = (k) => descansando.has(k);
+  ok("conversa com DeepL tem cache próprio (o que o Azure guardou não volta)", tipoNoCache({ tipo: "auto", conversa: true }), "auto-deepl");
+  ok("aviso e agenda: o cache de sempre", tipoNoCache({ tipo: "auto" }), "auto");
+  ok("servidor com chave própria: a dele", tipoNoCache({ tipo: "azure", conversa: true }), "azure");
+  descansando = new Set(["dono:deepl"]);
+  ok("DeepL descansando (cota do mês): o cache do Azure", tipoNoCache({ tipo: "auto", conversa: true }), "auto");
+  descansando = new Set();
+  globalThis.motoresDoDono = () => [azure];
+  ok("sem chave do DeepL: nada muda", tipoNoCache({ tipo: "auto", conversa: true }), "auto");
+
+  const usados = [], castigos = [];
+  let deeplRecusa = false;
+  globalThis.motoresDoDono = () => [azure, deepl];
+  globalThis.estourouACota = async () => false;
+  globalThis.MOTORES = {
+    azure: { traduzir: async () => { usados.push("azure"); return "Gosta do que você quer dizer"; } },
+    deepl: { traduzir: async () => { usados.push("deepl"); if (deeplRecusa) throw new Error("deepl 456: Quota Exceeded"); return "Tipo, o que você quer dizer?"; } },
+  };
+  globalThis.anotarUso = () => {}; globalThis.somarGasto = () => {};
+  globalThis.porDeCastigo = (k, ms) => castigos.push([k, ms]);
+  globalThis.tradutorFalhas = { erros: 0 }; globalThis.DESCANSO_APOS_QUEDA = 60000;
+  const C = carregar(["tentarChavesDoDono"]);
+  ok("a fala da conversa sai pelo DeepL", await C.tentarChavesDoDono("Like what you mean", "pt", motorDaConversa({ tipo: "auto", servidorId: "s" })), "Tipo, o que você quer dizer?");
+  ok("o aviso continua pelo Azure", await C.tentarChavesDoDono("Bear trap", "pt", { tipo: "auto", servidorId: "s" }), "Gosta do que você quer dizer");
+  deeplRecusa = true; usados.length = 0;
+  ok("cota do DeepL acabou: o Azure traduz, sem buraco",
+    [await C.tentarChavesDoDono("Like what you mean", "pt", motorDaConversa({ tipo: "auto", servidorId: "s" })), usados], ["Gosta do que você quer dizer", ["deepl", "azure"]]);
+  ok("e o DeepL descansa seis horas", castigos.at(-1), ["dono:deepl", 6 * 60 * 60 * 1000]);
+
+  let traduziu = 0;
+  globalThis.doCache = async () => null;
+  globalThis.traduzir = async () => { traduziu++; return `vez ${traduziu}`; };
+  globalThis.sbPost = async () => {};
+  const K = carregar(["MAX_NA_MEMORIA", "traducoesNaMemoria", "lembrarTraducao", "textoDoCache", "CAUDA_DA_FALA", "FALA_CURTA",
+    "primeiraMaiuscula", "moldeDaFala", "vestirFala", "traduzirComCache", "traduzirNucleo"]);
+  await K.traduzirComCache("like what you mean", "pt", { tipo: "auto" });
+  await K.traduzirComCache("like what you mean", "pt", motorDaConversa({ tipo: "auto" }));
+  ok("a mesma frase na conversa não reaproveita a tradução do Azure", traduziu, 2);
+  Object.assign(globalThis, antes);
+
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  ok("o espelho e a correção da fala traduzem como conversa", (idx.match(/traduzirLongo\(marcado, idioma, motorDaConversa\(motor\)\)/g) || []).length, 2);
+  verdade("a fila das chaves do dono respeita a conversa", /for \(const reserva of ordemDasReservas\(motoresDoDono\(\), motor\.conversa\)\)/.test(idx));
+  verdade("o aviso replicado não é conversa", !/async function replicarPorIdioma[^]{0,6000}motorDaConversa/.test(idx.slice(idx.indexOf("async function replicarPorIdioma"), idx.indexOf("async function replicarPorIdioma") + 6000)));
 }
 
 resumiu = true;
