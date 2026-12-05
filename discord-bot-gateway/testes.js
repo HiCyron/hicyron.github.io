@@ -198,6 +198,8 @@ Object.assign(globalThis, carregar(["rastroPendente", "RASTRO_MAX", "rastrear"])
    usa (o duelo, o herói pego, a inscrição, as carinhas dos botões) sai com a
    reserva de sempre. */
 Object.assign(globalThis, carregar(["EMOJIS_DA_CYRON", "emojiPequeno", "emojiDaCyron", "carinha", "fotoDaCyron"]));
+/* A caixa-preta da memória: toda função de desenho passa por ela. */
+Object.assign(globalThis, carregar(["MEMORIA_PARA_DESENHAR", "pesoAgora", "anotarPeso", "semFolgaPara"]));
 /* A lista "/" enxuta: o caminho de cada comando no painel aparece na ajuda, no
    roteiro da IA e no aviso de quem usa um comando que vai sair da lista. */
 Object.assign(globalThis, carregar(["AREAS_DO_HUB", "LIMPEZA_DA_LISTA", "CAMINHO_NO_PAINEL", "FICAM_SO_NA_CONTA", "COMANDOS_APOSENTADOS",
@@ -8968,11 +8970,20 @@ function conferirCartao(onde, embed, componentes = []) {
     /suspeita, não é conclusão/i.test(apertado));
 
   /* O que mais muda o dia de quem investiga. */
+  /* 05/12/2026: a batida marcava 103 MB e o Fly matou por memória 44 s depois
+     (oom_killed). Leitura folgada NÃO descarta mais a memória: o pico entre
+     duas batidas não aparece nela. */
   const folgado = fraseDaMemoria(Math.round(TETO_MEMORIA * 0.3));
-  verdade("folgado, DESCARTA a memória", /\*\*Não foi memória\*\*/.test(folgado));
-  verdade("e manda procurar noutro lugar", /noutro lugar/i.test(folgado));
+  verdade("folgado, não descarta mais a memória (o pico entre batidas não aparece)", !/não foi memória/i.test(folgado) && /entre uma batida e outra/.test(folgado));
+  verdade("e aponta para onde conferir (o Fly)", /oom_killed/.test(folgado));
   verdade("nunca afirma e nega ao mesmo tempo",
     !(/\*\*Foi memória\*\*/.test(folgado)));
+  const { fraseDoPeso, lerPeso } = carregar(["fraseDoPeso", "lerPeso"]);
+  const t0 = Date.parse("2026-12-05T16:11:00Z");
+  verdade("a caixa-preta diz qual tarefa pesada rodava na hora",
+    /cartaz do duelo/.test(fraseDoPeso({ oque: "cartaz do duelo", mb: 140, quando: t0 }, t0 - 44000, t0 + 30000)));
+  ok("coisa velha (antes da última batida) não explica a queda", fraseDoPeso({ oque: "x", mb: 1, quando: t0 - 600000 }, t0 - 44000, t0), "");
+  ok("sem anotação, nada", fraseDoPeso(lerPeso("lixo"), t0, t0), "");
 
   /* A frase antiga não pode voltar por descuido: ela era a mesma em toda
      queda, e é justamente isso que a tornava inútil. */
@@ -10480,7 +10491,7 @@ function conferirCartao(onde, embed, componentes = []) {
     verdade("o processador de imagem NÃO é importado na partida do bot",
       !/^import\s+sharp|from\s+"sharp"/m.test(codigo) && /import\("sharp"\)/.test(codigo));
     const clique = codigo.slice(codigo.indexOf("async function cliqueVerNaImagem"));
-    const iMem = clique.indexOf("process.memoryUsage().rss > MEMORIA_PARA_DESENHAR");
+    const iMem = clique.indexOf("semFolgaPara(\"imagem traduzida\")");
     const iSharp = clique.indexOf("await carregarSharp()");
     verdade("a memória é conferida ANTES de abrir a imagem", iMem > -1 && iSharp > -1 && iMem < iSharp);
     verdade("e o desenho entra na fila", /naFilaDeDesenho\(\(\) => desenharTraducao\(/.test(clique));
@@ -10516,7 +10527,7 @@ function conferirCartao(onde, embed, componentes = []) {
  * em que alguém olha. */
 {
   const { baixarAnexos, enderecoDaFala, MAX_ANEXO } =
-    carregar(["MAX_ANEXO", "ANEXO_PESADO", "MEMORIA_PARA_DESENHAR", "enderecoDaFala", "baixarAnexos"]);
+    carregar(["MAX_ANEXO", "ANEXO_PESADO", "FOLGA_PARA_ANEXO", "MEMORIA_PARA_DESENHAR", "enderecoDaFala", "baixarAnexos"]);
   ok("o teto é o do Discord para bots desde setembro de 2026: 20 MiB", MAX_ANEXO, 20 * 1024 * 1024);
 
   const msgCom = (anexos) => ({
@@ -16547,12 +16558,12 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("e conta o que ficou de fora", /e mais \d+ mudanças nesta versão/.test(c2.description));
 
   /* A volta, de ponta a ponta, com o Discord e o banco de brinquedo. */
-  const V = carregar(["contarQueVoltei"]);
+  const V = carregar(["lerPeso", "contarQueVoltei"]);
   const rodar = async ({ guardado, arquivo, chega = true }) => {
     const enviados = [], gravados = [];
     Object.assign(globalThis, {
       ajustes: async () => guardado, BATIDA: 120000, CANAL_ERROS: "erros", CANAL_DIARIO: "diario",
-      fraseDaMemoria: () => "memória", fraseDaSurdez: () => "surdez",
+      fraseDaMemoria: () => "memória", fraseDaSurdez: () => "surdez", fraseDoPeso: () => "",
       avisarNoPainel: async (canal, corpo) => { enviados.push({ canal, titulo: corpo.embeds[0].title }); return chega ? true : undefined; },
       porAjuste: async (k, v) => { gravados.push([k, v]); },
       lerArquivoDeNovidades: () => arquivo,
@@ -19454,6 +19465,24 @@ process.on("exit", () => {
   ok("mensagem comum: nada", V.interacaoParaVisao({}), null);
   const m = V.mensagemParaVisao({ id: "1", author: { id: "2", username: "CYRON", bot: true }, content: "", embeds: [], components: [{ type: 10, content: "oi" }] });
   verdade("a mensagem leva os componentes e a origem para o app", Array.isArray(m.componentes) && m.componentes[0].texto === "oi" && m.interacao === null);
+}
+
+/* ====== A CAIXA-PRETA DA MEMÓRIA (05/12/2026: oom_killed com a batida em 103 MB) ====== */
+{
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("nenhum desenho confere a memória por fora da caixa-preta", !/process\.memoryUsage\(\)\.rss [<>]=? MEMORIA_PARA_DESENHAR/.test(idx));
+  verdade("os 8 desenhos e o anexo pesado passam por ela", (idx.match(/semFolgaPara\(/g) || []).length >= 10);
+  verdade("anexo pesado só com folga para umas três cópias", /FOLGA_PARA_ANEXO - 3 \* \(Number\(a\.size\) \|\| 0\)/.test(idx));
+  verdade("a volta depois de uma queda conta o que pesava na hora", /fraseDaMemoria\(mbAntes\) \+ fraseDoPeso\(lerPeso\(guardado\["ultimo_peso"\]\), antes\)/.test(idx));
+  const pesoAgora = { oque: "", mb: 0, quando: 0, gravado: 0 };
+  const gravou = [];
+  const C = carregar(["anotarPeso"]);
+  globalThis.pesoAgora = pesoAgora; globalThis.porAjuste = async (k, v) => { gravou.push([k, v]); };
+  const base = 1_000_000_000;
+  C.anotarPeso("cartaz do duelo", 150 * 1048576, base); C.anotarPeso("ficha", 151 * 1048576, base + 2000); C.anotarPeso("pódio", 152 * 1048576, base + 6000);
+  await new Promise((r) => setTimeout(r, 5));
+  ok("grava no banco no máximo a cada 5 s", gravou.map(([, v]) => JSON.parse(v).oque).join(","), "cartaz do duelo,pódio");
+  ok("e a memória vai em MB", JSON.parse(gravou[0][1]).mb, 150);
 }
 
 resumiu = true;
