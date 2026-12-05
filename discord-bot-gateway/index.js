@@ -29422,7 +29422,9 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   await falarNoPrivado(msg, { content: `${resposta}\n-# ${emojiDaCyron("piscadinha", "🤖")} CYRON AI`,
     components: [{ type: 1, components: [botaoDeSuporte(),
       { type: 2, style: 5, emoji: { name: "🗂️" }, label: "CYRON", url: `${SITE_DO_CYRON}recursos.html` },
-      { type: 2, style: 2, custom_id: TRADUZIR_A_PERGUNTA, emoji: carinha("mundo", "🌐") }] }] });
+      /* Com nome (dono, 05/12/2026): só a carinha, ninguém sabia o que o botão
+         fazia, e o toque sem querer deixava um "Ler no seu idioma" solto. */
+      { type: 2, style: 2, custom_id: TRADUZIR_A_PERGUNTA, emoji: { name: "🌐" }, label: "Traduzir · Translate" }] }] });
   return "respondeu";
 }
 

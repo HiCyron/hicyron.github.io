@@ -13158,6 +13158,8 @@ function conferirCartao(onde, embed, componentes = []) {
     falado[0].content.startsWith("Use `/niveis`") && /🤖 CYRON AI/.test(falado[0].content) &&
     falado[0].components[0].components.some((c) => c.url === SUPORTE.link));
   verdade("e o 🌐 para quem só queria traduzir", falado[0].components[0].components.some((c) => c.custom_id === IA.TRADUZIR_A_PERGUNTA));
+  verdade("e o botão diz o que faz (sem nome, ninguém sabia)", falado[0].components[0].components
+    .some((c) => c.custom_id === IA.TRADUZIR_A_PERGUNTA && c.label === "Traduzir · Translate" && c.emoji?.name === "🌐"));
   verdade("o uso do dia é contado (com o que veio do cache)", IA.usoDaIA.respostas === 1 && IA.usoDaIA.emCache === 3500);
 
   fila.push(resposta(200, { choices: [{ message: { content: "De nada!" } }] }));
