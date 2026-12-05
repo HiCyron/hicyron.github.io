@@ -13333,7 +13333,7 @@ function conferirCartao(onde, embed, componentes = []) {
     /const teste = await conferirChaveDaIA\(chave\);\s*if \(!teste\.ok\)[^\n]*\n\s*await porAjuste\("ia_chave", cifrar\(chave\)\)/.test(idxIA));
   verdade("a conversa não vai ao banco", !/sbPost\([^)]*conversasDaIA/.test(idxIA));
   verdade("só a memória grava, e só a primeira pergunta geral (sem nome nem ID)",
-    (idxIA.match(/sbPost\("cyron_ia/g) || []).length === 1 &&
+    (idxIA.match(/await guardarNaMemoria\(/g) || []).length === 1 &&
     /const memoriaId = !historico\.length && podeGuardar\(texto\) && respostaQueServe\(resposta\)\s*\? await guardarNaMemoria\(texto, resposta\) : null;/.test(idxIA));
   const priv = readFileSync(`${aqui}/../cyron/privacidade.html`, "utf8");
   verdade("a privacidade conta que a pergunta vai para a Groq", /Groq/.test(priv) && /30 minutos/.test(priv));
@@ -15830,6 +15830,7 @@ function conferirCartao(onde, embed, componentes = []) {
     return { ok: false, json: async () => ({}) };
   };
   const estadoFuncoes = { bandeira: true, niveis: false, boas_vindas: false };
+  const iaFalsa = { ligada: true, porDia: 10, buscas: [], pedidos: [] };
   const srv = V.ligarVisao({ client: clienteFalso, ehDono: async (id) => id === "dono", buscar,
     numerosDoDono: async () => ({ servidores: { ativos: 7 }, marca: "painel-do-dono" }),
     estatisticasDoServidor: async (g) => (g === "g" ? { traducoes: 1234, cache: 300, caracteres: 9000, idiomas: 3, salas: 2,
@@ -15847,7 +15848,12 @@ function conferirCartao(onde, embed, componentes = []) {
       ? { feito: 1, achados: [{ id: "ok", nivel: "ok", titulo: "Está tudo em ordem", texto: "..." }] }
       : { erro: "conserto desconhecido", status: 400 }),
     listarPrivados: async () => [{ id: "333333333333333333", usuario: "u9", nome: "Budi (guardado)", avatar: "", ultima: "2026-11-09T00:00:00Z" }],
-    lerCalendario: async (msg) => (msg.prints ? { titulo: "🧪 Leitura", corpo: "🔴 **Agora**", rodape: "modelo", eventos: 6, prints: 3, falhas: 0 } : { erro: "sem-print" }) }, 0);
+    lerCalendario: async (msg) => (msg.prints ? { titulo: "🧪 Leitura", corpo: "🔴 **Agora**", rodape: "modelo", eventos: 6, prints: 3, falhas: 0 } : { erro: "sem-print" }),
+    /* A IA do privado no app (05/12/2026). */
+    iaDoPrivado: async () => ({ ligada: iaFalsa.ligada, porDia: iaFalsa.porDia, hoje: { ia: 1, prontas: 4, memoria: 2 }, dias: [], memoria: { total: 3 } }),
+    memoriaDaIA: async ({ q, pagina }) => { iaFalsa.buscas.push([q, pagina]); return { itens: [{ id: 7, pergunta: "como ligo a agenda?", resposta: "No painel.", usos: 3 }] }; },
+    mexerNaMemoria: async (pedido) => { iaFalsa.pedidos.push(pedido); return { ok: true }; },
+    ajustarIA: async (a) => { if ("ligada" in a) iaFalsa.ligada = a.ligada; if ("porDia" in a) iaFalsa.porDia = a.porDia; } }, 0);
   await new Promise((r) => (srv.listening ? r() : srv.once("listening", r)));
   const base = `http://127.0.0.1:${srv.address().port}`;
   const pedir = (c, t, o = {}) => fetch(base + c, { ...o,
@@ -15925,6 +15931,26 @@ function conferirCartao(onde, embed, componentes = []) {
       body: JSON.stringify({ c: "111111111111111111", texto: ":gg:".repeat(450) }) });
     ok("com os emojis passando de 2000 letras: recusa antes do Discord", grande.status, 400);
     verdade("e diz o porquê", /com os emojis/.test((await grande.json()).erro));
+    /* ---- a IA do privado: só o dono, e o que vem do app é conferido ---- */
+    ok("a aba da IA: quem não é dono não entra", (await pedir("/visao/ia", "token-de-outro-123")).status, 403);
+    ok("o dono vê os números", (await (await pedir("/visao/ia", "token-do-dono-123")).json()).hoje, { ia: 1, prontas: 4, memoria: 2 });
+    const mem = await (await pedir("/visao/ia/memoria?q=agenda&p=2", "token-do-dono-123")).json();
+    ok("a memória, com a busca e a página", [mem.itens[0].id, iaFalsa.buscas.at(-1)], [7, ["agenda", 2]]);
+    await pedir("/visao/ia/memoria?q=" + "x".repeat(500) + "&p=99999", "token-do-dono-123");
+    ok("busca comprida é cortada e a página tem teto", [iaFalsa.buscas.at(-1)[0].length, iaFalsa.buscas.at(-1)[1]], [60, 100]);
+    const mexer = (corpo) => pedir("/visao/ia/memoria", "token-do-dono-123", { method: "POST", body: JSON.stringify(corpo) });
+    ok("ação desconhecida: 400", (await mexer({ acao: "drop table" })).status, 400);
+    ok("apagar sem id de número: 400", (await mexer({ acao: "apagar", id: "1; drop" })).status, 400);
+    ok("ensinar sem pergunta: 400", (await mexer({ acao: "ensinar", resposta: "oi" })).status, 400);
+    ok("resposta grande demais: 400", (await mexer({ acao: "editar", id: 7, resposta: "x".repeat(1801) })).status, 400);
+    ok("apagar: vai, só com o que importa", [(await mexer({ acao: "apagar", id: 7, extra: "lixo" })).status, iaFalsa.pedidos.at(-1)], [200, { acao: "apagar", id: 7 }]);
+    await mexer({ acao: "ensinar", pergunta: "  como crio um evento?  ", resposta: " No /cyron, em Eventos. " });
+    ok("ensinar: pergunta e resposta aparadas", iaFalsa.pedidos.at(-1), { acao: "ensinar", resposta: "No /cyron, em Eventos.", pergunta: "como crio um evento?" });
+    const ajustar = (corpo) => pedir("/visao/ia/ajustes", "token-do-dono-123", { method: "POST", body: JSON.stringify(corpo) });
+    ok("teto fora de 1 a 200: 400", (await ajustar({ por_dia: 5000 })).status, 400);
+    ok("nada para mudar: 400", (await ajustar({ outra: 1 })).status, 400);
+    const aj = await (await ajustar({ ligada: false, por_dia: 15 })).json();
+    ok("desliga e muda o teto, e devolve como ficou", [aj.ligada, aj.porDia], [false, 15]);
   } finally { srv.close(); }
 
   /* as duas peças puras dos emojis no app */
@@ -16117,7 +16143,7 @@ function conferirCartao(onde, embed, componentes = []) {
     } finally { srv.close(); }
   }
 
-  verdade("o index.js liga a Visão", /ligarVisao\(\{ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp \}\)/.test(fonte));
+  verdade("o index.js liga a Visão", /ligarVisao\(\{ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp,\s*iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA \}\)/.test(fonte));
   const fly = readFileSync(`${aqui}/fly.toml`, "utf8");
   verdade("o Fly entrega a porta da Visão", new RegExp(`internal_port = ${V.PORTA_DA_VISAO}\\b`).test(fly));
   verdade("e NUNCA desliga a máquina por falta de visita", /auto_stop_machines = "off"/.test(fly) && /min_machines_running = 1/.test(fly));
@@ -19597,7 +19623,7 @@ process.on("exit", () => {
   verdade("a rota confere a pessoa e só existe com a função do index",
     /rota === "GET \/visao\/pessoa"[\s\S]{0,200}typeof d\.pessoa !== "function"[\s\S]{0,200}if \(!ehId\(u\)\) return responder\(res, 400/.test(vis));
   verdade("a rota fica depois da conferência do dono", vis.indexOf('rota === "GET /visao/pessoa"') > vis.indexOf("if (!dono) return responder(res, 403"));
-  verdade("o index entrega a função ao app", /ligarVisao\(\{[^}]*pessoa: pessoaDoApp \}\)/.test(idx));
+  verdade("o index entrega a função ao app", /ligarVisao\(\{[^}]*pessoa: pessoaDoApp,/.test(idx));
 }
 
 /* ====== O APP MOSTRA OS BOTÕES, OS CARTÕES NOVOS E DE ONDE VEIO (05/12/2026) ====== */
@@ -19845,6 +19871,37 @@ process.on("exit", () => {
   verdade("a busca é por semelhança (pg_trgm) e só na versão de agora", /extensions\.similarity\(m\.chave, p_chave\)/.test(sql) && /m\.versao = p_versao and not m\.ruim/.test(sql));
   const { GUARDO_POR } = carregar(["GUARDO_POR"]);
   verdade("e some sozinha 90 dias depois do último uso", GUARDO_POR.some(([t, d, , c]) => t === "cyron_ia_memoria" && d === 90 && c === "usado_em"));
+}
+
+/* ====== A IA DO PRIVADO NO APP DO DONO (05/12/2026: "ferramentas para administrar") ====== */
+{
+  const nomes = ["sbPatch", "sbPost", "sbDel", "versaoDoRoteiro"];
+  const antes = Object.fromEntries(nomes.map((n) => [n, globalThis[n]]));
+  const feitos = [];
+  globalThis.sbPatch = async (c, corpo) => { feitos.push(["patch", c, corpo]); };
+  globalThis.sbPost = async (c, corpo, prefer) => { feitos.push(["post", c, corpo, prefer]); return [{ id: 1 }]; };
+  globalThis.sbDel = async (c) => { feitos.push(["del", c]); };
+  globalThis.versaoDoRoteiro = () => "v123";
+  const M = carregar(["RESPOSTA_DO_DONO", "mexerNaMemoria"]);
+  await M.mexerNaMemoria({ acao: "ensinar", pergunta: "como crio um evento?", resposta: "No /cyron, em Eventos." });
+  const ensinada = feitos.at(-1);
+  ok("ensinar grava como resposta do dono (vale em qualquer versão)", [ensinada[0], ensinada[1], ensinada[2].versao, ensinada[2].chave],
+    ["post", "cyron_ia_memoria?on_conflict=versao,chave", "dono", chaveDaPergunta("como crio um evento?")]);
+  await M.mexerNaMemoria({ acao: "editar", id: 7, resposta: "Nova." });
+  ok("editar faz da resposta do dono e tira o 👎", [feitos.at(-1)[1], feitos.at(-1)[2].versao, feitos.at(-1)[2].ruim], ["cyron_ia_memoria?id=eq.7", "dono", false]);
+  await M.mexerNaMemoria({ acao: "limpar-antigas" });
+  ok("limpar as antigas poupa a versão de agora e as do dono", feitos.at(-1), ["del", "cyron_ia_memoria?versao=not.in.(v123,dono)"]);
+  await M.mexerNaMemoria({ acao: "apagar", id: 9 });
+  ok("apagar uma", feitos.at(-1), ["del", "cyron_ia_memoria?id=eq.9"]);
+  verdade("pergunta sem palavra que diga do que é não vira resposta ensinada", !!(await M.mexerNaMemoria({ acao: "ensinar", pergunta: "como é?", resposta: "x" })).erro);
+  Object.assign(globalThis, antes);
+  const sql = readFileSync(`${aqui}/../supabase/migracoes/033-uso-da-ia.sql`, "utf8");
+  verdade("o gasto do dia fica só para o bot", /enable row level security/.test(sql) && /revoke all on table public\.cyron_ia_uso from public, anon, authenticated/.test(sql));
+  verdade("a busca aceita as respostas do dono em qualquer versão", /\(m\.versao = p_versao or m\.versao = 'dono'\)/.test(sql));
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("o gasto do dia é lembrado ao ligar e guardado de 5 em 5 minutos",
+    /lembrarUsoDaIA\(\)\.catch\(\(\) => \{\}\);\s*setInterval\(\(\) => guardarUsoDaIA\(\)\.catch\(\(\) => \{\}\), 5 \* 60 \* 1000\)/.test(idx));
+  verdade("e o dia que acaba fica guardado inteiro antes de zerar", /if \(usoDaIA\.dia\) guardarUsoDaIA\(\{ \.\.\.usoDaIA \}\)/.test(idx));
 }
 
 resumiu = true;

@@ -24,6 +24,10 @@
      POST /visao/funcao  {g, funcao, ligado} -> liga/desliga uma função do servidor
      GET  /visao/diagnostico?g=<id>     -> o que pode estar errado no servidor
      POST /visao/consertar {g, o}       -> uma ação de conserto do diagnóstico
+     GET  /visao/ia                     -> a IA do privado: ligada, teto, gasto por dia, memória
+     GET  /visao/ia/memoria?q=&p=       -> o que a IA aprendeu (busca e páginas)
+     POST /visao/ia/memoria {acao, ...} -> apagar, editar, ensinar, marcar/liberar, limpar
+     POST /visao/ia/ajustes {ligada, por_dia} -> liga/desliga a IA e o teto por pessoa
      POST /visao/sair                   -> esquece o login (o "Sair" do app)
      WS   /visao/ao-vivo                -> as mensagens do canal aberto, na hora
 
@@ -572,6 +576,31 @@ function responder(res, status, corpo, cab) {
   res.end(corpo === null ? "" : JSON.stringify(corpo));
 }
 
+/* Pura. O pedido do app para a memória da IA, conferido: só ações
+   conhecidas, id de número, textos no tamanho que o Discord e a busca aceitam. */
+const ACOES_DA_MEMORIA = new Set(["apagar", "editar", "ensinar", "ruim", "liberar", "limpar-ruins", "limpar-antigas"]);
+export function acaoDaMemoria(corpo) {
+  const acao = String(corpo?.acao || "");
+  if (!ACOES_DA_MEMORIA.has(acao)) return { erro: "acao desconhecida" };
+  const pedido = { acao };
+  if (["apagar", "editar", "ruim", "liberar"].includes(acao)) {
+    const id = Number(corpo?.id);
+    if (!Number.isInteger(id) || id <= 0) return { erro: "resposta invalida" };
+    pedido.id = id;
+  }
+  if (acao === "editar" || acao === "ensinar") {
+    const resposta = String(corpo?.resposta || "").trim();
+    if (resposta.length < 2 || resposta.length > 1800) return { erro: "a resposta precisa ter de 2 a 1800 letras" };
+    pedido.resposta = resposta;
+  }
+  if (acao === "ensinar") {
+    const pergunta = String(corpo?.pergunta || "").trim();
+    if (pergunta.length < 4 || pergunta.length > 200) return { erro: "a pergunta precisa ter de 4 a 200 letras" };
+    pedido.pergunta = pergunta;
+  }
+  return pedido;
+}
+
 function lerCorpo(req) {
   return new Promise((resolve, reject) => {
     let tamanho = 0;
@@ -791,6 +820,52 @@ async function atender(req, res) {
     if (r?.erro) return responder(res, r.status || 400, { erro: r.erro }, cab);
     console.log(`visao: o dono ${dono} ${ligado ? "ligou" : "desligou"} ${funcao} em ${g}`);
     return responder(res, 200, r, cab);
+  }
+
+  /* ---- a IA do privado (dono, 05/12/2026: "uma aba no app com os dados do
+     privado... e as ferramentas para administrar"). O index.js entrega as
+     funções; o que vem do app é conferido aqui antes de chegar lá. ---- */
+  if (rota === "GET /visao/ia") {
+    if (typeof d.iaDoPrivado !== "function") return responder(res, 404, { erro: "nao existe" }, cab);
+    return responder(res, 200, await d.iaDoPrivado(), cab);
+  }
+  if (rota === "GET /visao/ia/memoria") {
+    if (typeof d.memoriaDaIA !== "function") return responder(res, 404, { erro: "nao existe" }, cab);
+    const q = String(url.searchParams.get("q") || "").slice(0, 60);
+    const pagina = Math.max(0, Math.min(100, Number.parseInt(url.searchParams.get("p") || "0", 10) || 0));
+    return responder(res, 200, await d.memoriaDaIA({ q, pagina }), cab);
+  }
+  if (rota === "POST /visao/ia/memoria") {
+    if (typeof d.mexerNaMemoria !== "function") return responder(res, 404, { erro: "nao existe" }, cab);
+    let corpo;
+    try { corpo = await lerCorpo(req); }
+    catch { return responder(res, 413, { erro: "pedido grande demais" }, cab); }
+    const pedido = acaoDaMemoria(corpo);
+    if (pedido.erro) return responder(res, 400, { erro: pedido.erro }, cab);
+    const r = await d.mexerNaMemoria(pedido).catch((e) => {
+      console.error("visao: nao consegui mexer na memoria:", e?.message || e);
+      return { erro: "nao consegui agora; tente de novo", status: 503 };
+    });
+    if (r?.erro) return responder(res, r.status || 400, { erro: r.erro }, cab);
+    console.log(`visao: o dono ${dono} fez "${pedido.acao}" na memória da IA`);
+    return responder(res, 200, r || { ok: true }, cab);
+  }
+  if (rota === "POST /visao/ia/ajustes") {
+    if (typeof d.ajustarIA !== "function") return responder(res, 404, { erro: "nao existe" }, cab);
+    let corpo;
+    try { corpo = await lerCorpo(req); }
+    catch { return responder(res, 413, { erro: "pedido grande demais" }, cab); }
+    const ajuste = {};
+    if (typeof corpo?.ligada === "boolean") ajuste.ligada = corpo.ligada;
+    if (corpo?.por_dia !== undefined) {
+      const n = Number(corpo.por_dia);
+      if (!Number.isInteger(n) || n < 1 || n > 200) return responder(res, 400, { erro: "perguntas por dia: de 1 a 200" }, cab);
+      ajuste.porDia = n;
+    }
+    if (!Object.keys(ajuste).length) return responder(res, 400, { erro: "nada para mudar" }, cab);
+    await d.ajustarIA(ajuste);
+    console.log(`visao: o dono ${dono} mudou a IA do privado: ${JSON.stringify(ajuste)}`);
+    return responder(res, 200, await d.iaDoPrivado(), cab);
   }
 
   /* O diagnóstico da CYRON (Fase 3): o que pode estar errado no servidor, cada

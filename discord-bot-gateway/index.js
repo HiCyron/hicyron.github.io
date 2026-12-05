@@ -34,7 +34,7 @@ import { ligarSuporte, exigirSuporte, montarSuporte, guildDoSuporte, cliqueSupor
   nomeNoIdioma, ordemNoSuporte, garantirConvite, LINK_DO_CONTATO, publicarNota } from "./suporte.js";
 import { ligarVisao } from "./visao.js";
 import { vestirCarga, cargaDoPedido, emojisComuns } from "./emojis-cyron.js";
-import { cumprimento, semente, funcaoPronta, linguaDaPergunta, chaveDaPergunta, podeGuardar } from "./respostas-prontas.js";
+import { cumprimento, semente, funcaoPronta, linguaDaPergunta, chaveDaPergunta, podeGuardar, CUMPRIMENTOS, SEMENTES, FUNCOES_PRONTAS } from "./respostas-prontas.js";
 import { acharHeroi, sugestoesDeHeroi, fichaDoHeroi, svgDoRetrato, TEXTOS_DA_FICHA, normalizar as normalizarHeroi,
   TEXTOS_DO_URSO, heroisDoUrso, dicasDoUrso, fichaDoUrso, svgDoUrso, HEROIS, melhorUso, dicasDoHeroi, textoParaOJogo,
   LIVRO, TEXTOS_DO_LIVRO, diaDoLivro, paginaDoDia, paginaDoClique, botoesDoLivro } from "./herois.js";
@@ -29424,6 +29424,7 @@ async function responderComIA(msg, texto, agora = Date.now()) {
 
   const dia = hojeISO();
   if (usoDaIA.dia !== dia) {
+    if (usoDaIA.dia) guardarUsoDaIA({ ...usoDaIA }).catch(() => {}); // o dia que acabou fica guardado inteiro
     Object.assign(usoDaIA, { dia, perguntas: 0, respostas: 0, semFolego: 0, falhas: 0, tokens: 0, entrada: 0, emCache: 0, prontas: 0, memoria: 0 });
     perguntasHoje.clear();
   }
@@ -29659,6 +29660,114 @@ async function guardarNaMemoria(texto, resposta) {
     .then(() => sbPost("cyron_ia_memoria?on_conflict=versao,chave", linha, "resolution=ignore-duplicates"))
     .catch((e) => { console.log("ia: não guardei na memória:", e?.message || e); return null; });
   return Array.isArray(feita) && feita[0]?.id ? feita[0].id : null;
+}
+
+/* ---------------- a IA do privado no app do dono ----------------
+
+   (dono, 05/12/2026: "uma aba no app da CYRON com os dados do privado... e
+   onde eu posso ter acesso aos dados guardados dela, tudo que preciso de
+   ferramentas para administrar".) O visao.js confere quem pede e o que vem;
+   aqui mora o que cada rota faz. */
+
+/* O gasto do dia, guardado (cyron_ia_uso, migração 033): antes zerava a cada
+   publicação, e a conta do dia mentia. Grava só quando mudou. */
+let usoGuardado = "";
+async function guardarUsoDaIA(u = usoDaIA) {
+  if (!u.dia) return;
+  const linha = { dia: u.dia, perguntas: u.perguntas, respostas: u.respostas, prontas: u.prontas, memoria: u.memoria,
+    tokens: u.tokens, entrada: u.entrada, em_cache: u.emCache, sem_folego: u.semFolego, falhas: u.falhas };
+  const json = JSON.stringify(linha);
+  if (u === usoDaIA && json === usoGuardado) return;
+  await sbPost("cyron_ia_uso?on_conflict=dia", { ...linha, atualizado_em: new Date().toISOString() }, "resolution=merge-duplicates");
+  if (u === usoDaIA) usoGuardado = json;
+}
+
+/* Ao ligar: o dia de hoje continua de onde estava. */
+async function lembrarUsoDaIA() {
+  const dia = hojeISO();
+  const l = (await sb(`cyron_ia_uso?dia=eq.${dia}&select=*`).catch(() => null))?.[0];
+  if (!l || (usoDaIA.dia === dia && usoDaIA.perguntas + usoDaIA.prontas + usoDaIA.memoria > 0)) return;
+  Object.assign(usoDaIA, { dia, perguntas: l.perguntas || 0, respostas: l.respostas || 0, prontas: l.prontas || 0,
+    memoria: l.memoria || 0, tokens: l.tokens || 0, entrada: l.entrada || 0, emCache: l.em_cache || 0,
+    semFolego: l.sem_folego || 0, falhas: l.falhas || 0 });
+}
+
+const RESPOSTA_DO_DONO = "dono"; // a versão das respostas ensinadas pelo app: valem em qualquer roteiro
+
+async function iaDoPrivado() {
+  const a = await ajustes().catch(() => ({}));
+  const desde = new Date(Date.now() - 13 * 86400000).toISOString().slice(0, 10);
+  const guardados = await sb(`cyron_ia_uso?dia=gte.${desde}&select=*&order=dia.asc`).catch(() => null) || [];
+  const hoje = hojeISO();
+  const vivo = usoDaIA.dia === hoje ? usoDaIA : { perguntas: 0, respostas: 0, prontas: 0, memoria: 0, tokens: 0, entrada: 0, emCache: 0, semFolego: 0, falhas: 0 };
+  const dias = [];
+  for (let i = 13; i >= 0; i--) {
+    const dia = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    const g = dia === hoje ? { respostas: vivo.respostas, prontas: vivo.prontas, memoria: vivo.memoria, tokens: vivo.tokens }
+      : guardados.find((x) => x.dia === dia) || {};
+    dias.push({ dia, ia: g.respostas || 0, prontas: g.prontas || 0, memoria: g.memoria || 0, tokens: g.tokens || 0 });
+  }
+  const linhas = await sb("cyron_ia_memoria?select=usos,ruim,versao&limit=10000").catch(() => null) || [];
+  const v = versaoDoRoteiro();
+  return {
+    ligada: a?.ia_ligada !== "0", temChave: !!(process.env.IA_CHAVE || a?.ia_chave),
+    porDia: tetoDaIA(a), porDiaPadrao: IA_POR_DIA,
+    hoje: { perguntas: vivo.perguntas, ia: vivo.respostas, prontas: vivo.prontas, memoria: vivo.memoria, tokens: vivo.tokens,
+      cache: vivo.entrada ? Math.round((100 * vivo.emCache) / vivo.entrada) : 0, semFolego: vivo.semFolego, falhas: vivo.falhas },
+    dias,
+    memoria: { total: linhas.length, usos: linhas.reduce((n, l) => n + (Number(l.usos) || 0), 0),
+      ruins: linhas.filter((l) => l.ruim).length, doDono: linhas.filter((l) => l.versao === RESPOSTA_DO_DONO).length,
+      antigas: linhas.filter((l) => l.versao !== v && l.versao !== RESPOSTA_DO_DONO).length },
+    prontas: { linguas: Object.keys(CUMPRIMENTOS).length, perguntas: SEMENTES.length, funcoes: FUNCOES_PRONTAS.length, eventos: EVENTOS_DO_JOGO.length + 1 },
+  };
+}
+
+/* O que a IA aprendeu: busca pela pergunta, 30 por página, as mais usadas primeiro. */
+async function memoriaDaIA({ q = "", pagina = 0 } = {}) {
+  const termo = String(q || "").replace(/[*%,().:\\"']/g, " ").replace(/\s+/g, " ").trim();
+  const filtro = termo ? `&pergunta=ilike.*${encodeURIComponent(termo)}*` : "";
+  const linhas = await sb(`cyron_ia_memoria?select=id,pergunta,resposta,usos,boas,ruim,versao,criado_em,usado_em${filtro}` +
+    `&order=usos.desc,usado_em.desc&limit=30&offset=${Math.max(0, Number(pagina) || 0) * 30}`) || [];
+  const v = versaoDoRoteiro();
+  return { itens: linhas.map((l) => ({ id: l.id, pergunta: l.pergunta, resposta: l.resposta, usos: l.usos || 0, boas: l.boas || 0,
+    ruim: !!l.ruim, doDono: l.versao === RESPOSTA_DO_DONO, antiga: l.versao !== v && l.versao !== RESPOSTA_DO_DONO,
+    criada: l.criado_em, usada: l.usado_em })) };
+}
+
+/* Mexer na memória pelo app. Editar uma resposta faz dela "do dono": ela
+   passa a valer em qualquer versão do roteiro (e ganha da IA no empate). */
+async function mexerNaMemoria({ acao, id, pergunta, resposta }) {
+  const linha = `cyron_ia_memoria?id=eq.${Number(id)}`;
+  if (acao === "apagar") { await sbDel(linha); return { ok: true }; }
+  if (acao === "ruim") { await sbPatch(linha, { ruim: true }); return { ok: true }; }
+  if (acao === "liberar") { await sbPatch(linha, { ruim: false }); return { ok: true }; }
+  if (acao === "limpar-ruins") { await sbDel("cyron_ia_memoria?ruim=is.true"); return { ok: true }; }
+  if (acao === "limpar-antigas") {
+    await sbDel(`cyron_ia_memoria?versao=not.in.(${versaoDoRoteiro()},${RESPOSTA_DO_DONO})`);
+    return { ok: true };
+  }
+  if (acao === "editar") {
+    try { await sbPatch(linha, { resposta, ruim: false, versao: RESPOSTA_DO_DONO, usado_em: new Date().toISOString() }); }
+    catch (e) {
+      if (/\b409\b|23505/.test(String(e?.message))) return { erro: "você já ensinou uma resposta para essa pergunta; edite aquela", status: 409 };
+      throw e;
+    }
+    return { ok: true };
+  }
+  if (acao === "ensinar") {
+    const chave = chaveDaPergunta(pergunta);
+    if (chave.length < 4) return { erro: "escreva a pergunta com as palavras que dizem do que ela é (ex.: \"como criar um evento\")" };
+    await sbPost("cyron_ia_memoria?on_conflict=versao,chave",
+      { chave, pergunta, resposta, versao: RESPOSTA_DO_DONO, ruim: false, usado_em: new Date().toISOString() }, "resolution=merge-duplicates");
+    return { ok: true };
+  }
+  return { erro: "acao desconhecida" };
+}
+
+/* Liga/desliga a IA e o teto por pessoa. Os mesmos ajustes do /admin. */
+async function ajustarIA({ ligada, porDia }) {
+  if (typeof ligada === "boolean") await porAjuste("ia_ligada", ligada ? "1" : "0");
+  if (Number.isInteger(porDia)) await porAjuste("ia_por_dia", String(porDia));
 }
 
 /* 👍/👎 numa resposta da memória. O botão some e fica o agradecimento. */
@@ -33536,6 +33645,11 @@ client.once("clientReady", () => {
   setTimeout(() => recuperarFalasPerdidas(subiuEm).catch((e) =>
     console.error("espelho: não recuperei as falas perdidas:", e?.message || e)), FALAS_PERDIDAS_ESPERA);
 
+  /* O gasto da IA do privado continua de onde estava, e é guardado de cinco
+     em cinco minutos (o app do dono mostra os dias). */
+  lembrarUsoDaIA().catch(() => {});
+  setInterval(() => guardarUsoDaIA().catch(() => {}), 5 * 60 * 1000);
+
   /* O que mudou para quem usa, no 📣・news do suporte. */
   publicarNovidadesNoSuporte().catch((e) => console.log("novidades: falhei:", e?.message || e));
 
@@ -34023,7 +34137,8 @@ process.on("unhandledRejection", (e) => console.error("rejeicao nao tratada:", e
    o bot so' empresta o motor. */
 /* O app do dono também lê o calendário: ele não é ADM no TOP, e o comando
    de Apps só aparece para ADM (dono, 21/11: "pelo app da CYRON eu consigo?"). */
-ligarVisao({ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp });
+ligarVisao({ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp,
+  iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA });
 
 client.login(TOKEN).catch((e) => {
   console.error("FATAL: nao consegui entrar no Discord:", e?.message || e);
