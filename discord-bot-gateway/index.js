@@ -30181,7 +30181,65 @@ client.on("interactionCreate", async (inter) => {
   }
 });
 
-client.on("messageCreate", async (msg) => {
+/* ---------------- o que chegou enquanto eu reiniciava ----------------
+
+   (dono, 05/12/2026: "A mensagem não saiu no chat espelho") A fala do
+   AlmightyGod707 chegou às 16:53 UTC, no minuto em que a publicação trocava a
+   máquina. O Discord não entrega de novo o que chegou com o bot fora: a fala
+   sumia das outras salas, e ninguém do outro lado tinha como saber.
+
+   Ao subir, cada sala espelhada é lida para trás (até FALAS_PERDIDAS_JANELA),
+   e o que é de gente e não está em discord_fala_espelhada (toda fala que o
+   espelho atende entra lá antes de ser traduzida) passa pelo caminho de
+   sempre, na ordem em que foi escrita. Só o que chegou ANTES de eu subir: o
+   resto foi atendido ao vivo. Se o banco não responder, a sala fica como
+   está: fala repetida nas salas seria pior que a que faltou. */
+const FALAS_PERDIDAS_JANELA = 15 * 60 * 1000;
+const FALAS_PERDIDAS_MAX = 20; // por sala
+const FALAS_PERDIDAS_ESPERA = 20 * 1000;
+
+/* Pura. As falas de gente, entre `desde` e `ate`, que ninguém espelhou. */
+function falasPerdidas(msgs, jaEspelhadas, desde, ate, max = FALAS_PERDIDAS_MAX) {
+  return [...(msgs || [])]
+    .filter((m) => m?.id && !m.author?.bot && !m.webhookId && !m.system &&
+      Number(m.createdTimestamp) >= desde && Number(m.createdTimestamp) < ate &&
+      !jaEspelhadas.has(String(m.id)) && !ondeMoraAFala.has(String(m.id)))
+    .sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))
+    .slice(-max);
+}
+
+async function recuperarFalasPerdidas(subiuEm = Date.now()) {
+  const desde = subiuEm - FALAS_PERDIDAS_JANELA;
+  let foram = 0;
+  for (const [, guild] of client.guilds.cache) {
+    try {
+      const servidor = await servidorDoGuild(guild.id);
+      if (!servidor || planoDe(servidor) !== "pago") continue;
+      const ids = [...new Set([...(await canaisEspelho(servidor.id)), ...(await replicasDoIdioma(servidor.id))]
+        .map((c) => String(c.canal_id || "")).filter(Boolean))];
+      for (const id of ids) {
+        const canal = guild.channels.cache.get(id);
+        if (typeof canal?.messages?.fetch !== "function") continue;
+        const lidas = [...((await canal.messages.fetch({ limit: 50 }).catch(() => null))?.values?.() || [])];
+        const candidatas = falasPerdidas(lidas, new Set(), desde, subiuEm, 50);
+        if (!candidatas.length) continue;
+        const feitas = await sb(`discord_fala_espelhada?msg_id=in.(${candidatas.map((m) => m.id).join(",")})&select=msg_id`)
+          .catch(() => null);
+        if (!Array.isArray(feitas)) continue;
+        for (const m of falasPerdidas(candidatas, new Set(feitas.map((f) => String(f.msg_id))), desde, subiuEm)) {
+          await aoChegarMensagem(m);
+          foram++;
+        }
+      }
+    } catch (e) {
+      console.error("espelho: não recuperei as falas de", guild.name, e?.message || e);
+    }
+  }
+  if (foram) console.log(`espelho: ${foram} fala(s) que chegaram enquanto eu reiniciava foram espelhadas`);
+  return foram;
+}
+
+async function aoChegarMensagem(msg) {
   try {
     /* Conversa no privado sai por aqui, e antes de qualquer coisa: dali pra
        baixo tudo pressupoe servidor -- inquilino, plano, canais, cargos --, e
@@ -30427,7 +30485,8 @@ client.on("messageCreate", async (msg) => {
   } catch (e) {
     console.error("erro ao processar mensagem:", e?.message || e);
   }
-});
+}
+client.on("messageCreate", aoChegarMensagem);
 
 /* ---------------- traducao por bandeira ----------------
 
@@ -33190,6 +33249,13 @@ client.once("clientReady", () => {
   lembrarHistoricoDosErros()
     .then((n) => console.log(`erros: ${n} ficha(s) viva(s) lembrada(s) da versao anterior`))
     .catch((e) => console.log("erros: nao consegui lembrar o historico:", e?.message || e));
+
+  /* O que chegou nas salas espelhadas enquanto eu reiniciava. Um pouco
+     depois de subir: o que o Discord segurou durante a conexão já passou
+     pelo caminho ao vivo e está anotado. */
+  const subiuEm = Date.now();
+  setTimeout(() => recuperarFalasPerdidas(subiuEm).catch((e) =>
+    console.error("espelho: não recuperei as falas perdidas:", e?.message || e)), FALAS_PERDIDAS_ESPERA);
 
   /* O que mudou para quem usa, no 📣・news do suporte. */
   publicarNovidadesNoSuporte().catch((e) => console.log("novidades: falhei:", e?.message || e));
