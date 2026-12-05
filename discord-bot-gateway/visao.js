@@ -794,6 +794,8 @@ async function atender(req, res) {
       const enviada = await canal.send({ content: conteudo, allowedMentions: { parse: ["users"] } });
       const onde = canal.guild ? `#${canal.name} (${canal.guild.name})` : `DM com ${canal.recipient?.username || canal.recipientId || "alguém"}`;
       console.log(`visao: o dono ${dono} falou como a CYRON em ${onde}`);
+      /* O registro da vigia: "quem mandou isso?" tem resposta (cyron_vigia). */
+      try { d.aoEnviar?.({ dono, canal, enviada }); } catch { /* registro não derruba o envio */ }
       return responder(res, 200, { mensagem: mensagemParaVisao(enviada) }, cab);
     } catch (e) {
       console.error("visao: nao consegui mandar:", e?.message || e);

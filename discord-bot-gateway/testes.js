@@ -16143,7 +16143,7 @@ function conferirCartao(onde, embed, componentes = []) {
     } finally { srv.close(); }
   }
 
-  verdade("o index.js liga a Visão", /ligarVisao\(\{ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp,\s*iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA \}\)/.test(fonte));
+  verdade("o index.js liga a Visão", /ligarVisao\(\{ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp,\s*iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA, aoEnviar: aoEnviarPeloApp \}\)/.test(fonte));
   const fly = readFileSync(`${aqui}/fly.toml`, "utf8");
   verdade("o Fly entrega a porta da Visão", new RegExp(`internal_port = ${V.PORTA_DA_VISAO}\\b`).test(fly));
   verdade("e NUNCA desliga a máquina por falta de visita", /auto_stop_machines = "off"/.test(fly) && /min_machines_running = 1/.test(fly));
@@ -19902,6 +19902,52 @@ process.on("exit", () => {
   verdade("o gasto do dia é lembrado ao ligar e guardado de 5 em 5 minutos",
     /lembrarUsoDaIA\(\)\.catch\(\(\) => \{\}\);\s*setInterval\(\(\) => guardarUsoDaIA\(\)\.catch\(\(\) => \{\}\), 5 \* 60 \* 1000\)/.test(idx));
   verdade("e o dia que acaba fica guardado inteiro antes de zerar", /if \(usoDaIA\.dia\) guardarUsoDaIA\(\{ \.\.\.usoDaIA \}\)/.test(idx));
+}
+
+/* ============ 🚨 a vigia: mensagem com o nome da CYRON que não saiu daqui ============
+   Dono, 05/12: um "HUGITOUT" público assinado pela CYRON, que ele não mandou. */
+{
+  const V = await import("./vigia.js");
+  ok("POST de mensagem devolve o id", V.idDoEnvio("POST", "/channels/12/messages", { id: "99" }), "99");
+  ok("post de fórum devolve o id da primeira mensagem", V.idDoEnvio("post", "/channels/12/threads", { id: "5", message: { id: "77" } }), "77");
+  ok("editar não é envio", V.idDoEnvio("PATCH", "/channels/12/messages/99", { id: "99" }), null);
+  ok("reação não é envio", V.idDoEnvio("PUT", "/channels/12/messages/99/reactions/x/@me", null), null);
+  const bot = "1000";
+  const m = (extra = {}) => ({ id: "500", author: { id: bot }, channelId: "12", createdTimestamp: 0, content: "HUGITOUT",
+    guild: { id: "7", name: "TOP" }, channel: { name: "event-guide-pt" }, attachments: new Map(), embeds: [], ...extra });
+  verdade("a vigia olha a mensagem escrita pelo bot", V.vigiaOlha(m(), bot));
+  verdade("não olha mensagem de pessoa", !V.vigiaOlha(m({ author: { id: "2" } }), bot));
+  verdade("não olha webhook (espelho e réplicas)", !V.vigiaOlha(m({ webhookId: "3" }), bot));
+  verdade("não olha resposta de botão ou comando", !V.vigiaOlha(m({ interactionMetadata: { id: "1" } }), bot));
+  verdade("não olha mensagem de sistema", !V.vigiaOlha(m({ system: true }), bot));
+  const achadas = [], fila = [];
+  const vg = V.criarVigia({ aoAchar: (x) => achadas.push(x.id), agendar: (f) => fila.push(f) });
+  await vg.resposta({ method: "POST", path: "/channels/12/messages" }, { status: 200, json: async () => ({ id: "500" }) });
+  vg.olhar(m(), bot); vg.olhar(m({ id: "501" }), bot); vg.olhar(m({ id: "502", webhookId: "9" }), bot);
+  fila.forEach((f) => f());
+  ok("só a que não saiu daqui vira aviso", achadas, ["501"]);
+  await vg.resposta({ method: "POST", path: "/channels/12/messages" }, { status: 403, json: async () => ({ id: "600" }) });
+  verdade("envio recusado não entra na lista do que é meu", !vg.minhas.has("600"));
+  const fila2 = [], ach2 = [];
+  const vg2 = V.criarVigia({ aoAchar: (x) => ach2.push(x.id), agendar: (f) => fila2.push(f) });
+  vg2.olhar(m({ id: "700" }), bot);
+  await vg2.resposta({ method: "POST", path: "/channels/12/messages" }, { status: 200, json: async () => ({ id: "700" }) });
+  fila2.forEach((f) => f());
+  ok("o gateway chegando antes da resposta HTTP não vira alarme falso", ach2, []);
+  const r = V.retratoDaMensagem(m());
+  ok("o retrato diz onde e o quê", [r.canal, r.servidor, r.texto, r.link], ["#event-guide-pt", "TOP", "HUGITOUT", "https://discord.com/channels/7/12/500"]);
+  ok("mensagem sem texto diz o que tinha", V.retratoDaMensagem(m({ content: "", embeds: [{}] })).texto, "(sem texto: 1 cartão(ões))");
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("o REST avisa cada envio para a vigia", /client\.rest\.on\("response", \(pedido, res\) => \{ vigia\.resposta\(pedido, res\)/.test(idx));
+  verdade("a vigia olha antes de qualquer coisa na mensagem que chega", /async function aoChegarMensagem\(msg\) \{\s*vigia\.olhar\(msg, client\.user\?\.id\);/.test(idx));
+  verdade("o que o dono fala pelo app entra no registro", /d\.aoEnviar\?\.\(\{ dono, canal, enviada \}\)/.test(readFileSync(`${aqui}/visao.js`, "utf8")) &&
+    /aoEnviar: aoEnviarPeloApp/.test(idx));
+  const sql = readFileSync(`${aqui}/../supabase/migracoes/034-vigia.sql`, "utf8");
+  verdade("o registro da vigia fica só para o bot", /enable row level security/.test(sql) && /revoke all on table public\.cyron_vigia from public, anon, authenticated/.test(sql));
+  const T = carregar(["textoDaVigia"]);
+  const aviso = T.textoDaVigia({ ...r, quando: "2026-12-05T23:03:00.000Z" }, 2);
+  verdade("o aviso diz onde, quando e o quê", aviso.includes("#event-guide-pt · TOP") && aviso.includes("<t:1796511780:f>") &&
+    aviso.includes("> HUGITOUT") && aviso.includes("e mais 2"));
 }
 
 resumiu = true;
