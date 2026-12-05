@@ -1852,7 +1852,8 @@ async function traduzirNucleo(texto, alvo, motor) {
      entao quem esta pagando DeepL receberia a traducao que o Google guardou
      pra outro servidor. Barato e desonesto: a pessoa contratou a qualidade do
      motor que escolheu, nao a de quem passou ali antes. */
-  const chave = createHash("sha256").update(`${motor.tipo} ${alvo} ${texto}`).digest("hex").slice(0, 40);
+  const noCache = tipoNoCache(motor);
+  const chave = createHash("sha256").update(`${noCache} ${alvo} ${texto}`).digest("hex").slice(0, 40);
   const doBot = ehTextoDoBot();
   if (doBot && traducoesDoBot.has(chave)) return traducoesDoBot.get(chave);
   const lembrado = traducoesNaMemoria.get(chave);
@@ -1879,7 +1880,7 @@ async function traduzirNucleo(texto, alvo, motor) {
     if (doBot) guardarDoBot(chave, novo);
     else lembrarTraducao(chave, novo);
     /* Sem await: a conversa nao espera o banco pra seguir. */
-    sbPost("discord_traducao_cache", { chave, idioma: alvo, traduzido: novo, motor: motor.tipo })
+    sbPost("discord_traducao_cache", { chave, idioma: alvo, traduzido: novo, motor: noCache })
       .catch(() => { /* ja traduzido; guardar e' bonus */ });
   }
   return novo;
@@ -2269,10 +2270,39 @@ function somarGastoDaConta(userId, quantos, dia = hojeISO()) {
   for (const k of gastoDasContas.keys()) if (!k.endsWith(`|${dia}`)) gastoDasContas.delete(k);
 }
 
+/* O DeepL na conversa (dono, 05/12/2026: "Ligar o DeepL").
+
+   O Azure traduz ao pé da letra, e a conversa é onde isso mais aparece:
+   "Like what you mean" virava "Gosta do que você quer dizer". O DeepL lê
+   melhor a fala solta. Só que a cota grátis dele (500 mil por mês) não cabe
+   o bot inteiro, então ele fica com a CONVERSA (espelho e correção da fala) e
+   o Azure com o resto: avisos, agenda, textos longos. Cota do DeepL acabou,
+   ou língua que ele não tem: o Azure traduz, sem buraco. */
+function motorDaConversa(motor) {
+  return { ...(motor || MOTOR_AUTO), conversa: true };
+}
+
+/* Pura. Na conversa, o DeepL do dono vem na frente; fora dela, a ordem de sempre. */
+function ordemDasReservas(reservas, conversa = false) {
+  if (!conversa) return reservas;
+  return [...reservas.filter((r) => r.tipo === "deepl"), ...reservas.filter((r) => r.tipo !== "deepl")];
+}
+
+function deeplNaConversa() {
+  return motoresDoDono().some((r) => r.tipo === "deepl") && !estaDescansando("dono:deepl");
+}
+
+/* O motor que entra na chave do cache. A fala que o Azure já traduziu fica
+   guardada com o nome dele: sem um nome próprio para a conversa com DeepL, o
+   "Gosta do que você quer dizer" guardado voltaria para sempre. */
+function tipoNoCache(motor) {
+  return motor?.conversa && motor.tipo === "auto" && deeplNaConversa() ? "auto-deepl" : motor.tipo;
+}
+
 async function tentarChavesDoDono(texto, alvo, motor) {
   if (await estourouACota(motor.servidorId, motor.cotaDoDono)) return null;
   if (motor.conta && contaEstourou(motor.conta)) return null;
-  for (const reserva of motoresDoDono()) {
+  for (const reserva of ordemDasReservas(motoresDoDono(), motor.conversa)) {
     if (estaDescansando(`dono:${reserva.tipo}`)) continue;
     if (!motorAceita(reserva.tipo, alvo)) continue;
     try {
@@ -2351,7 +2381,8 @@ async function traduzir(texto, alvo, motor = MOTOR_AUTO) {
      e a fila cai nos gratuitos -- que e' de onde ela veio.
 
      A ordem inverte pelo painel, sem publicar o bot. */
-  if (CHAVE_PRIMEIRO) {
+  const chavePrimeiro = CHAVE_PRIMEIRO || (motor.conversa && deeplNaConversa());
+  if (chavePrimeiro) {
     const saiu = await tentarChavesDoDono(texto, alvo, motor);
     if (saiu) return saiu;
   }
@@ -2395,7 +2426,7 @@ async function traduzir(texto, alvo, motor = MOTOR_AUTO) {
 
   /* Nao foi antes da fila? Entao e' agora, como ultima esperanca antes de a
      fala chegar sem traducao nenhuma. */
-  if (!CHAVE_PRIMEIRO) {
+  if (!chavePrimeiro) {
     const saiu = await tentarChavesDoDono(texto, alvo, motor);
     if (saiu) {
       console.log("tradutor: a chave do dono salvou uma fala que o gratuito recusou");
@@ -3500,7 +3531,7 @@ async function corrigirNasOutrasSalas(msg) {
   const { marcado, pecas } = vale ? protegerDoTradutor(texto, termos) : { marcado: "", pecas: [] };
   const traduzido = new Map();
   for (const idioma of (vale ? alvos : [])) {
-    const saiu = await traduzirLongo(marcado, idioma, motor);
+    const saiu = await traduzirLongo(marcado, idioma, motorDaConversa(motor));
     traduzido.set(idioma, saiu ? devolverPecas(saiu, pecas) : texto);
   }
 
@@ -4987,7 +5018,7 @@ async function espelharMensagem(msg, lista, origem, texto, motor = MOTOR_AUTO, s
   const traduzirUm = async (idioma) => {
     /* Tradutor fora do ar nao pode calar a conversa: manda o original e deixa
        a pessoa se virar, que e' melhor do que a mensagem sumir. */
-    const saiu = await traduzirLongo(marcado, idioma, motor);
+    const saiu = await traduzirLongo(marcado, idioma, motorDaConversa(motor));
     if (saiu) traduzidoMesmo.add(idioma);
     else anotarSemTraducao(servidorId, "recusa");
     traduzido.set(idioma, saiu ? devolverPecas(saiu, pecas) : texto);
@@ -25744,7 +25775,7 @@ async function janelaDasChaves() {
         ...(a.azure_regiao ? { value: a.azure_regiao } : {}) }] },
       { type: 1, components: [{ type: 4, custom_id: "deepl_chave", style: 1, required: false, max_length: 200,
         label: `DeepL${tem("deepl")}`.slice(0, 45),
-        placeholder: "a chave grátis termina em :fx" }] },
+        placeholder: "a grátis termina em :fx · traduz as conversas" }] },
       /* O token do discordbotlist mora aqui, cifrado, e nao no chat nem no
          codigo: com ele qualquer um edita a pagina do bot la'. */
       { type: 1, components: [{ type: 4, custom_id: "dbl_chave", style: 1, required: false, max_length: 300,
