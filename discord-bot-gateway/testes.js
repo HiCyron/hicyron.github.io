@@ -220,6 +220,9 @@ Object.assign(globalThis, carregar(["URSO", "ehEventoDoUrso", "heroisNoUrso", "b
 /* O caminho de volta dos emojis próprios: quem reconhece mensagem da CYRON
    pelo texto (o 🔔 do aviso da agenda, o 👋 da boas-vindas) lê por ele. */
 globalThis.emojisComuns = (await import("./emojis-cyron.js")).emojisComuns;
+/* As respostas prontas e a chave da memória da IA (respostas-prontas.js): a IA
+   do privado pergunta a elas antes de chamar a Groq. */
+Object.assign(globalThis, await import("./respostas-prontas.js"));
 globalThis.eventoDoJogo = (await import("./eventos-jogo.js")).eventoDoJogo;
 globalThis.NOMES_DOS_EVENTOS = (await import("./eventos-jogo.js")).NOMES_DOS_EVENTOS;
 Object.assign(globalThis, carregar(["comoFunciona"]));
@@ -13021,8 +13024,8 @@ function conferirCartao(onde, embed, componentes = []) {
   const IA = carregar(["IA_URL", "IA_MODELOS", "IA_POR_DIA", "IA_MEMORIA", "IA_CONVERSA", "IA_TURNOS", "IA_PERGUNTA_MAX",
     "IA_RESPOSTA_MAX", "IA_FILA_MAX", "IA_CONVERSAS_MAX", "IA_TRADUZIR", "HOSTS_DA_IA", "conversasDaIA", "perguntasHoje",
     "usoDaIA", "chaveDaIA", "tetoDaIA", "COMECOS_DE_PERGUNTA", "parecePergunta", "vaiParaAIA",
-    "GOLPES_DO_MENU_DE_CONTEXTO", "roteiroDaIA", "primeiraFrase", "roteiroGuardado", "roteiroAtual", "OUTROS_NOMES_DOS_HEROIS",
-    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA",
+    "GOLPES_DO_MENU_DE_CONTEXTO", "roteiroDaIA", "primeiraFrase", "roteiroGuardado", "fraseDoBeta", "linksDoRoteiro", "trocarNaLingua", "roteiroAtual", "versaoDoRoteiro", "OUTROS_NOMES_DOS_HEROIS",
+    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "lembrarConversa", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
     "conferirChaveDaIA", "janelaDaIA", "iaPronta", "TRADUZIR_A_PERGUNTA"]);
   /* A instalação na conta liga na partida (ligarNaConta); aqui ela começa
      desligada, como num bot que ainda não conseguiu falar com o Discord. */
@@ -13168,18 +13171,75 @@ function conferirCartao(onde, embed, componentes = []) {
     .some((c) => c.custom_id === IA.TRADUZIR_A_PERGUNTA && c.label === "Traduzir · Translate" && c.emoji?.name === "🌐"));
   verdade("o uso do dia é contado (com o que veio do cache)", IA.usoDaIA.respostas === 1 && IA.usoDaIA.emCache === 3500);
 
-  fila.push(resposta(200, { choices: [{ message: { content: "De nada!" } }] }));
-  ok("na conversa aberta, \"obrigado\" também é com a IA", await IA.responderComIA(dm(), "obrigado"), "respondeu");
-  fila.push(resposta(200, { choices: [{ message: { content: "Oi! Em que posso te ajudar?" } }] }));
-  ok("quem chega com um \"oi\" conversa com a IA, sem paredão de funções", await IA.responderComIA(dm("u-oi"), "oi"), "respondeu");
-  verdade("e recebe um oi de volta, não o cartão", falado.at(-1).content.startsWith("Oi! Em que posso te ajudar?"));
-  ok("e ela lembra da conversa", chamadas[1].corpo.messages.slice(1).map((m) => m.role), ["user", "assistant", "user"]);
+  /* A memória começa vazia aqui (o banco é de mentira, e sem nada guardado). */
+  const memoriaDeAntes = { rpc: globalThis.rpc, sbPost: globalThis.sbPost };
+  const rpcs = [], guardadas = [];
+  let naMemoria = null;
+  globalThis.rpc = async (fn, corpo) => { rpcs.push([fn, corpo]); return fn === "cyron_ia_lembrar" ? (naMemoria ? [naMemoria] : []) : null; };
+  globalThis.sbPost = async (caminho, linha, prefer) => { guardadas.push([caminho, linha, prefer]); return [{ id: 99, ...linha }]; };
+
+  /* As respostas prontas (dono, 05/12/2026: "gostaria que ela nem gastasse token"). */
+  let antesDaPronta = chamadas.length;
+  ok("na conversa aberta, \"obrigado\" tem resposta pronta", await IA.responderComIA(dm(), "obrigado"), "respondeu");
+  verdade("de nada, sem chamar a Groq", falado.at(-1).content.startsWith("De nada!") && chamadas.length === antesDaPronta);
+  ok("quem chega com um \"oi\" recebe um oi de volta, sem paredão de funções", await IA.responderComIA(dm("u-oi"), "oi"), "respondeu");
+  verdade("pronto, na língua dela, e sem gastar a IA", falado.at(-1).content === "Oi! 😊 Como posso te ajudar com a CYRON?" && chamadas.length === antesDaPronta);
+  ok("\"merhaba\" ganha resposta em turco", (await IA.responderComIA(dm("u-tr"), "merhaba"), falado.at(-1).content), "Merhaba! 😊 CYRON ile ilgili nasıl yardımcı olabilirim?");
+  fila.push(resposta(200, { choices: [{ message: { content: "No painel, em Eventos." } }] }));
+  await IA.responderComIA(dm("u-oi"), "como ligo a agenda?");
+  ok("e a continuação leva o oi junto (ela lembra da conversa)", chamadas.at(-1).corpo.messages.slice(1).map((m) => m.role), ["user", "assistant", "user"]);
+  ok("o que veio pronto está na conversa lembrada", chamadas.at(-1).corpo.messages[1].content, "oi");
+  verdade("pergunta do meio da conversa não vai para a memória", !guardadas.some(([, l]) => l.pergunta === "como ligo a agenda?"));
+
+  antesDaPronta = chamadas.length;
+  ok("pergunta comum: resposta pronta", await IA.responderComIA(dm("u-preco"), "quanto custa?"), "respondeu");
+  verdade("com o preço de verdade (real e dólar) e sem a Groq",
+    falado.at(-1).content.includes("R$ 9,90 ou US$ 2 por mês") && chamadas.length === antesDaPronta);
+  await IA.responderComIA(dm("u-en"), "how much does it cost?");
+  verdade("em inglês, em inglês e só em dólar", falado.at(-1).content.includes("US$ 2 a month") && !falado.at(-1).content.includes("R$"));
+  verdade("nenhum {marcador} sobra na resposta pronta", !/\{[a-z_]+\}/.test(falado.at(-1).content));
+  ok("as prontas são contadas à parte (0 token)", IA.usoDaIA.prontas, 5);
+
+  /* A memória: o que a IA já respondeu volta sem a IA. */
+  naMemoria = { id: 7, resposta: "Da memória!", parecenca: 0.9 };
+  antesDaPronta = chamadas.length;
+  ok("pergunta que a memória sabe: responde", await IA.responderComIA(dm("u-mem"), "como ligo a agenda do jogo?"), "respondeu");
+  verdade("com a resposta guardada, sem a Groq", falado.at(-1).content.startsWith("Da memória!") && chamadas.length === antesDaPronta);
+  ok("e procurou pela chave da pergunta, na versão do roteiro de agora", rpcs.at(-1),
+    ["cyron_ia_lembrar", { p_chave: chaveDaPergunta("como ligo a agenda do jogo?"), p_versao: IA.versaoDoRoteiro(), p_limiar: IA.MEMORIA_LIMIAR }]);
+  verdade("a resposta da memória tem 👍 e 👎", ["dm:ia-nota:7:1", "dm:ia-nota:7:0"].every((id) =>
+    falado.at(-1).components[0].components.some((c) => c.custom_id === id)));
+  naMemoria = null;
+  fila.push(resposta(200, { choices: [{ message: { content: "Abra o painel e ligue a agenda." } }] }));
+  guardadas.length = 0;
+  await IA.responderComIA(dm("u-nova"), "como ligo a agenda do jogo?");
+  ok("primeira pergunta geral: a resposta da IA vai para a memória", guardadas.map(([c, , p]) => [c, p]),
+    [["cyron_ia_memoria?on_conflict=versao,chave", "resolution=ignore-duplicates"]]);
+  const linhaGuardada = guardadas[0]?.[1] || {};
+  ok("só pergunta, chave, resposta e versão: nada de quem perguntou", Object.keys(linhaGuardada).sort(), ["chave", "pergunta", "resposta", "versao"]);
+  verdade("e a resposta guardada já ganha 👍/👎", falado.at(-1).components[0].components.some((c) => c.custom_id === "dm:ia-nota:99:0"));
+  guardadas.length = 0;
+  fila.push(resposta(200, { choices: [{ message: { content: "Fale com o suporte." } }] }));
+  await IA.responderComIA(dm("u-num"), "meu servidor 1234 não liga a agenda?");
+  ok("pergunta com número não vai para a memória", guardadas.length, 0);
+
+  /* 👍/👎 */
+  const notas = [];
+  globalThis.rpc = async (fn, corpo) => { notas.push([fn, corpo]); return null; };
+  let atualizado = null;
+  await IA.notaDaMemoria({ customId: "dm:ia-nota:7:0", update: async (x) => { atualizado = x; },
+    message: { components: [{ components: [{ customId: "dm:ia-traduzir", type: 2 }, { customId: "dm:ia-nota:7:1", type: 2 }, { customId: "dm:ia-nota:7:0", type: 2 }] }] } });
+  ok("👎 tira da memória", notas[0], ["cyron_ia_nota", { p_id: 7, p_boa: false }]);
+  verdade("os botões de nota saem e fica o \"anotado\"", JSON.stringify(atualizado).includes("Anotado") &&
+    !JSON.stringify(atualizado).includes("dm:ia-nota:7:1") && JSON.stringify(atualizado).includes("dm:ia-traduzir"));
+  Object.assign(globalThis, memoriaDeAntes);
 
   fila.push(resposta(200, { choices: [{ message: { content: "[TRADUZIR]" } }] }));
   ok("a IA viu que era texto para traduzir", await IA.responderComIA(dm(), "see you all tonight"), "traduzir");
-  ok("e essa não conta no limite do dia", IA.perguntasHoje.get("u1").n, 2);
+  /* O "obrigado" foi resposta pronta: não conta. Só a pergunta dos níveis. */
+  ok("e essa não conta no limite do dia", IA.perguntasHoje.get("u1").n, 1);
 
-  ajustesIA = { ia_chave: "cifrada", ia_por_dia: "2" };
+  ajustesIA = { ia_chave: "cifrada", ia_por_dia: "1" };
   falado.length = 0;
   const antes = chamadas.length;
   ok("passou do limite do dia: menu de assuntos", await IA.responderComIA(dm(), "e o duelo, como funciona?"), "respondeu");
@@ -13189,7 +13249,7 @@ function conferirCartao(onde, embed, componentes = []) {
   ajustesIA = { ia_chave: "cifrada" };
   falado.length = 0;
   fila.push(resposta(429, {}), resposta(429, {}));
-  ok("Groq sem fôlego: menu de assuntos", await IA.responderComIA(dm("u2"), "quanto custa?"), "respondeu");
+  ok("Groq sem fôlego: menu de assuntos", await IA.responderComIA(dm("u2"), "como ligo a agenda?"), "respondeu");
   verdade("e a pergunta perdida não gasta o limite", /sem fôlego/.test(falado[0].content) && IA.perguntasHoje.get("u2").n === 0);
   globalThis.fetch = fetchDeVerdade;
 
@@ -13214,13 +13274,16 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("quando a IA responde, o cartão de apresentação não vem junto",
     /if \(ia === "respondeu"\) \{\s*(contarUso\("ia-privado"\);\s*)?marcarApresentado\(msg\.author\.id\);\s*return;/.test(atender));
   verdade("o 🌐 da resposta tem rota, antes do deferUpdate que trocaria o cartão",
-    /async function cliqueNoPrivado\(inter\) \{\s*if \(inter\.customId === TRADUZIR_A_PERGUNTA\) return traduzirAPergunta\(inter\);\s*await inter\.deferUpdate\(\)/.test(idxIA));
+    /async function cliqueNoPrivado\(inter\) \{\s*if \(inter\.customId === TRADUZIR_A_PERGUNTA\) return traduzirAPergunta\(inter\);\s*if \(inter\.customId\.startsWith\(NOTA_DA_MEMORIA\)\) return notaDaMemoria\(inter\);\s*await inter\.deferUpdate\(\)/.test(idxIA));
     verdade("o botão 🧠 abre a janela, e a janela tem quem a receba",
     /acao === "ia" && inter\.isButton\(\)\) return inter\.showModal\(janelaValida\(await janelaDaIA\(\)\)\)/.test(idxIA) &&
     /inter\.customId === "admin:ia"\) return await salvarIA\(inter\)/.test(idxIA));
   verdade("a chave é testada antes de gravar, e gravada cifrada",
     /const teste = await conferirChaveDaIA\(chave\);\s*if \(!teste\.ok\)[^\n]*\n\s*await porAjuste\("ia_chave", cifrar\(chave\)\)/.test(idxIA));
-  verdade("a conversa não vai ao banco", !/sbPost\([^)]*conversasDaIA|sbPost\("cyron_ia/.test(idxIA));
+  verdade("a conversa não vai ao banco", !/sbPost\([^)]*conversasDaIA/.test(idxIA));
+  verdade("só a memória grava, e só a primeira pergunta geral (sem nome nem ID)",
+    (idxIA.match(/sbPost\("cyron_ia/g) || []).length === 1 &&
+    /const memoriaId = !historico\.length && podeGuardar\(texto\) \? await guardarNaMemoria\(texto, resposta\) : null;/.test(idxIA));
   const priv = readFileSync(`${aqui}/../cyron/privacidade.html`, "utf8");
   verdade("a privacidade conta que a pergunta vai para a Groq", /Groq/.test(priv) && /30 minutos/.test(priv));
 }
@@ -19637,6 +19700,79 @@ process.on("exit", () => {
   ok("o espelho e a correção da fala traduzem como conversa", (idx.match(/traduzirLongo\(marcado, idioma, motorDaConversa\(motor\)\)/g) || []).length, 2);
   verdade("a fila das chaves do dono respeita a conversa", /for \(const reserva of ordemDasReservas\(motoresDoDono\(\), motor\.conversa\)\)/.test(idx));
   verdade("o aviso replicado não é conversa", !/async function replicarPorIdioma[^]{0,6000}motorDaConversa/.test(idx.slice(idx.indexOf("async function replicarPorIdioma"), idx.indexOf("async function replicarPorIdioma") + 6000)));
+}
+
+/* ====== AS RESPOSTAS PRONTAS E A MEMÓRIA DA IA (05/12/2026: "gostaria que ela nem gastasse token") ====== */
+{
+  const P = await import("./respostas-prontas.js");
+  const { DUVIDAS } = await import("./roteiro.js");
+  /* Os cumprimentos, em várias línguas e do jeito que se escreve de verdade. */
+  ok("oi", P.cumprimento("Oiii!")?.resposta, "Oi! 😊 Como posso te ajudar com a CYRON?");
+  ok("olá cyron", P.cumprimento("olá cyron")?.tipo, "oi");
+  ok("valeu", P.cumprimento("valeu")?.tipo, "obrigado");
+  ok("thanks em inglês", P.cumprimento("thanks")?.idioma, "en");
+  ok("coreano", P.cumprimento("안녕하세요")?.idioma, "ko");
+  ok("chinês", P.cumprimento("谢谢")?.resposta, "不客气！😊");
+  ok("pergunta não é cumprimento", P.cumprimento("oi, como instalo?"), null);
+  /* As perguntas comuns. */
+  ok("como instalar (português, mesmo igual ao espanhol)", [P.semente("como instalar?")?.assunto, P.semente("como instalar?")?.idioma], ["instalar", "pt"]);
+  ok("com outras palavras em volta", P.semente("Como eu instalo a CYRON no meu servidor?")?.assunto, "instalar");
+  ok("preço", P.semente("quanto custa?")?.assunto, "precos");
+  ok("grátis também é preço", P.semente("é grátis?")?.assunto, "precos");
+  ok("inglês", [P.semente("how do i change my language")?.assunto, P.semente("how do i change my language")?.idioma], ["idioma", "en"]);
+  ok("espanhol", P.semente("cómo cambio mi idioma")?.idioma, "es");
+  ok("só palavra genérica: pela frase inteira", P.semente("Quero saber como funciona")?.assunto, "o-que-faz");
+  ok("duelo não pega a resposta geral", P.semente("como funciona o duelo?"), null);
+  ok("imagem não pega a de mensagem", P.semente("como traduzir uma imagem?"), null);
+  ok("pergunta comprida vai para a IA", P.semente("como instalar ".repeat(20)), null);
+  verdade("a parecença é a do pg_trgm (0 a 1, simétrica)", P.parecenca("instalar", "instalar") === 1 &&
+    P.parecenca("instalo servidor", "instalar") === P.parecenca("instalar", "instalo servidor") && P.parecenca("", "x") === 0);
+  /* A resposta em português é a mesma das DÚVIDAS do roteiro. */
+  const dasDuvidas = new Set(DUVIDAS.map(([, r]) => r));
+  verdade("o português das sementes é o mesmo das dúvidas (menos o resumo geral)",
+    P.SEMENTES.filter((x) => x.assunto !== "o-que-faz").every((x) => dasDuvidas.has(x.respostas.pt)));
+  const marcadores = (t) => [...t.matchAll(/\{[a-z_]+\}/g)].map((m) => m[0]).sort().join(",");
+  for (const x of P.SEMENTES) {
+    verdade(`"${x.assunto}": inglês e espanhol têm os mesmos {marcadores} do português`,
+      marcadores(x.respostas.en) === marcadores(x.respostas.pt) && marcadores(x.respostas.es) === marcadores(x.respostas.pt));
+    verdade(`"${x.assunto}": perguntas nas três línguas`, ["pt", "en", "es"].every((l) => x.perguntas[l]?.length >= 3));
+  }
+  /* O que pode ir para a memória. */
+  verdade("pergunta geral vai", P.podeGuardar("como ligo a agenda do jogo?"));
+  for (const t of ["meu nome é joão, como instalo?", "o servidor do João não traduz", "como chamo o @Mike?", "veja https://x.com",
+    "meu servidor 1234 não liga", "my name is ana, how to install?", "oi", "[TOP] não traduz"]) {
+    verdade(`não guarda: "${t}"`, !P.podeGuardar(t));
+  }
+  verdade("nome do produto com maiúscula pode", P.podeGuardar("como faço a CYRON traduzir no Discord?"));
+  verdade("o I do inglês não é nome", P.podeGuardar("how do I set up the events?"));
+
+  /* Os {marcadores} na língua da resposta. */
+  const nomes = ["client", "linkDeConvite", "contaLigada", "linkDaConta", "SUPORTE", "BETA", "BETA_ATE", "venceEm"];
+  const antes = Object.fromEntries(nomes.map((n) => [n, globalThis[n]]));
+  Object.assign(globalThis, { client: { user: { id: "1" } }, linkDeConvite: () => "https://discord.com/oauth2/authorize?client_id=1",
+    contaLigada: false, SUPORTE: { link: "https://discord.gg/suporte" }, BETA: false, BETA_ATE: "", venceEm: () => 0 });
+  const T = carregar(["PRECOS", "SITE_DO_CYRON", "fraseDoBeta", "linksDoRoteiro", "trocarNaLingua"]);
+  globalThis.LINK_DO_CONTATO = globalThis.LINK_DO_CONTATO || "https://discord.com/users/1";
+  ok("preço em português: real e dólar", T.trocarNaLingua("{preco_pro}", "pt"), "R$ 9,90 ou US$ 2 por mês");
+  ok("em inglês: dólar", T.trocarNaLingua("{preco_alianca}", "en"), "US$ 4 a month");
+  ok("em espanhol: dólar", T.trocarNaLingua("{preco_pro}", "es"), "US$ 2 al mes");
+  ok("sem beta, a frase some sem deixar espaço", T.trocarNaLingua("Mensal. {beta}", "pt"), "Mensal.");
+  globalThis.BETA = true;
+  verdade("com beta, a frase vem na língua", T.trocarNaLingua("{beta}", "en").startsWith("Right now CYRON is in beta"));
+  ok("o convite e o suporte de verdade", T.trocarNaLingua("{convite} {suporte}", "pt"), "https://discord.com/oauth2/authorize?client_id=1 https://discord.gg/suporte");
+  Object.assign(globalThis, antes);
+
+  /* A migração: guardada só para o bot, sem quem perguntou. */
+  const sql = readFileSync(`${aqui}/../supabase/migracoes/032-memoria-da-ia.sql`, "utf8");
+  verdade("a tabela tem RLS e ninguém de fora lê", /enable row level security/.test(sql) &&
+    /revoke all on table public\.cyron_ia_memoria from public, anon, authenticated/.test(sql));
+  verdade("as funções são só da chave de serviço", /revoke all on function public\.cyron_ia_lembrar[^;]*from public, anon, authenticated/.test(sql) &&
+    /grant execute on function public\.cyron_ia_lembrar[^;]*to service_role/.test(sql) && /grant execute on function public\.cyron_ia_nota[^;]*to service_role/.test(sql));
+  const colunas = sql.slice(sql.indexOf("create table"), sql.indexOf(");", sql.indexOf("create table")));
+  verdade("nenhuma coluna de usuário, nome ou servidor", !/user|usuario|autor|nome|servidor|guild|canal/i.test(colunas));
+  verdade("a busca é por semelhança (pg_trgm) e só na versão de agora", /extensions\.similarity\(m\.chave, p_chave\)/.test(sql) && /m\.versao = p_versao and not m\.ruim/.test(sql));
+  const { GUARDO_POR } = carregar(["GUARDO_POR"]);
+  verdade("e some sozinha 90 dias depois do último uso", GUARDO_POR.some(([t, d, , c]) => t === "cyron_ia_memoria" && d === 90 && c === "usado_em"));
 }
 
 resumiu = true;

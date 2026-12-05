@@ -222,6 +222,17 @@ html[lang="en"] [data-en]{display:revert}
           </tr>
           <tr>
             <td>
+              <b><span data-pt>As respostas que a IA aprendeu</span><span data-en>The answers the AI learned</span></b>
+              <span data-pt>A primeira pergunta de uma conversa no privado, quando é geral sobre a CYRON, e a resposta da IA. Sem o seu nome nem o seu identificador; pergunta com @, link, número, e-mail ou nome próprio nunca entra.</span>
+              <span data-en>The first question of a DM conversation, when it is a general question about CYRON, and the AI's answer. With neither your name nor your ID; a question with an @, a link, a number, an e-mail or a name never gets in.</span>
+            </td>
+            <td><i class="rot"><span data-pt>Para quê</span><span data-en>What for</span></i><span data-pt>Para responder a próxima pessoa que perguntar a mesma coisa na hora, sem chamar a IA de novo. O 👎 na resposta tira ela da memória.</span>
+                <span data-en>To answer the next person who asks the same thing right away, without calling the AI again. A 👎 on the answer removes it from memory.</span></td>
+            <td class="prazo"><i class="rot"><span data-pt>Por quanto tempo</span><span data-en>Kept for</span></i><span data-pt>90 dias</span><span data-en>90 days</span>
+              <small><span data-pt>desde a última vez que foi usada</span><span data-en>since it was last used</span></small></td>
+          </tr>
+          <tr>
+            <td>
               <b><span data-pt>Números de mensagem e de canal</span><span data-en>Message and channel numbers</span></b>
               <span data-pt>Só os identificadores do Discord. Nenhum texto.</span>
               <span data-en>Discord identifiers only. No text at all.</span>
@@ -375,8 +386,8 @@ html[lang="en"] [data-en]{display:revert}
       <span data-en><strong>Audio also only leaves when someone asks.</strong> If a person taps <strong>🎧 Translate audio</strong> (or uses the Translate menu on a voice message), that audio is sent to <strong>Microsoft Azure Speech</strong> to become text, and the text goes on to the translator above. No audio is sent without that tap, and audio longer than 2 minutes is not sent. The transcribed text stays only in the bot's memory, so the same audio is not transcribed twice, and it disappears when the bot restarts.</span>
     </p>
     <p>
-      <span data-pt><strong>Perguntas para a IA, só no privado.</strong> Quando você me faz uma pergunta no privado, ela é enviada à <strong>Groq</strong> (um serviço de IA), junto com as suas últimas mensagens da conversa, só para gerar a resposta. A conversa fica só na memória do bot por 30 minutos, para eu entender a continuação, e não é gravada no banco. Pela política da Groq, ela não guarda o que recebe, a não ser por até 30 dias para investigar abuso ou falha. Texto que não é pergunta não vai para a IA: segue para o tradutor, como sempre.</span>
-      <span data-en><strong>Questions to the AI, only in DMs.</strong> When you ask me a question in a DM, it is sent to <strong>Groq</strong> (an AI service), together with your last messages in the conversation, only to generate the answer. The conversation stays only in the bot's memory for 30 minutes, so I can follow up, and it is not written to the database. Under Groq's policy, it does not keep what it receives, except for up to 30 days to investigate abuse or failures. Text that is not a question does not go to the AI: it goes to the translator, as always.</span>
+      <span data-pt><strong>Perguntas para a IA, só no privado.</strong> Quando você me faz uma pergunta no privado, ela é enviada à <strong>Groq</strong> (um serviço de IA), junto com as suas últimas mensagens da conversa, só para gerar a resposta. A conversa fica só na memória do bot por 30 minutos, para eu entender a continuação, e não é gravada no banco, com uma exceção: a primeira pergunta, quando é geral sobre a CYRON, pode ficar guardada com a resposta, sem o seu nome nem o seu identificador (veja “As respostas que a IA aprendeu”, acima). Oi, obrigado e as perguntas mais comuns têm resposta pronta e nem vão para a IA. Pela política da Groq, ela não guarda o que recebe, a não ser por até 30 dias para investigar abuso ou falha. Texto que não é pergunta não vai para a IA: segue para o tradutor, como sempre.</span>
+      <span data-en><strong>Questions to the AI, only in DMs.</strong> When you ask me a question in a DM, it is sent to <strong>Groq</strong> (an AI service), together with your last messages in the conversation, only to generate the answer. The conversation stays only in the bot's memory for 30 minutes, so I can follow up, and it is not written to the database, with one exception: the first question, when it is a general question about CYRON, may be kept with its answer, with neither your name nor your ID (see “The answers the AI learned”, above). Hi, thanks and the most common questions have ready answers and never reach the AI. Under Groq's policy, it does not keep what it receives, except for up to 30 days to investigate abuse or failures. Text that is not a question does not go to the AI: it goes to the translator, as always.</span>
     </p>
     <p>
       <span data-pt>Fora isso, eu me apoio em três lugares: <strong>Fly.io</strong> roda o bot, <strong>Supabase</strong> guarda o banco de dados, e <strong>GitHub Pages</strong> serve este site. Quando houver pagamento, ele passa pela <strong>Stripe</strong> — eu não vejo nem guardo número de cartão em momento nenhum.</span>
