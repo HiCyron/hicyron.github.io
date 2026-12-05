@@ -20,6 +20,7 @@
  * Arquivo de DADOS e funções puras; sem rede.
  */
 import { DUVIDAS } from "./roteiro.js";
+import { doCliente } from "./catalogo.js";
 
 /* ---------------- normalizar ---------------- */
 
@@ -330,6 +331,78 @@ export function semente(texto) {
   const exata = FRASES_POR_LINGUA.find((f) => f.inteira === inteira && (!lingua || f.idioma === lingua)) ||
     FRASES_POR_LINGUA.find((f) => f.inteira === inteira);
   return exata ? achou(exata) : null;
+}
+
+/* ---------------- as funções do catálogo ----------------
+
+   (dono, 05/12/2026: "reduzir o uso da IA o maior possível".) "Como funciona
+   o duelo?", "o que é o sorteio?", "how do levels work?": cada função do
+   catálogo (catalogo.js) vira resposta pronta -- o nome, o plano, o que ela
+   faz e onde fica, em português e inglês, os textos do próprio catálogo (o
+   site usa os mesmos). Acha pela PALAVRA do nome: toda palavra que diz do que
+   a pergunta é precisa estar no nome de uma função só. Duas funções servem
+   ("cargos" está em "Cargos por botão" e em "Níveis... cargos por nível"):
+   fica com a que começa pela palavra; empate de novo, a IA decide. Pergunta
+   comprida ou com detalhe vai para a IA. */
+const PLANO_DA_FUNCAO = {
+  pt: { gratis: "grátis", pago: "Pro e Aliança", ambos: "grátis, e mais no pago" },
+  en: { gratis: "free", pago: "Pro and Alliance", ambos: "free, more on the paid plans" },
+};
+/* Palavras que aparecem em toda pergunta sobre o bot e não dizem qual função. */
+const GENERICAS = new Set(normalizar("usar uso uso ligar ligo desligar desligo ativar ativo configurar configuro funcao funcoes " +
+  "comando comandos servidor ganho ganhar ganha crio criar cria use turn enable setup set feature features command commands server get create make").split(" "));
+/* O jeito que as pessoas chamam a função quando não é pelo nome dela. */
+const APELIDOS = {
+  eventos: "agenda evento lembrete event schedule", niveis: "xp nivel level ranking rank", presenca: "inscricao inscrever signup",
+  hora: "horario fuso timezone", duelo: "duel", "herois-no-chat": "cartas carta cards", "boas-vindas": "welcome",
+  moderacao: "moderar moderation", figurinhas: "sticker stickers", sorteio: "giveaway", interacoes: "abraco beijo tapa cafune hug kiss",
+  "ia-no-privado": "ia ai chatbot",
+};
+const palavrasDoNome = (nome) => normalizar(nome).split(" ").filter((w) => w.length >= 3 && !NAO_DIZEM.has(w));
+export const FUNCOES_PRONTAS = doCliente().map((r) => ({
+  chave: r.chave,
+  apelidos: normalizar(APELIDOS[r.chave] || "").split(" ").filter(Boolean),
+  nomes: { pt: [...palavrasDoNome(r.nome.pt), ...normalizar(APELIDOS[r.chave] || "").split(" ").filter(Boolean)],
+    en: [...palavrasDoNome(r.nome.en), ...normalizar(APELIDOS[r.chave] || "").split(" ").filter(Boolean)] },
+  respostas: {
+    pt: `**${r.nome.pt}** · ${PLANO_DA_FUNCAO.pt[r.plano] || r.plano}\n${r.oque.pt}\n👉 ${r.como.pt}`,
+    en: `**${r.nome.en}** · ${PLANO_DA_FUNCAO.en[r.plano] || r.plano}\n${r.oque.en}\n👉 ${r.como.en}`,
+  },
+}));
+
+/* Uma palavra da pergunta bate com uma do nome pelo começo ("niveis" e
+   "nível", "espelho" e "espelhadas"). */
+const batePalavra = (p, n) => p === n || (p.length >= 4 && n.length >= 4 &&
+  (p.slice(0, 5) === n.slice(0, 5) || n.startsWith(p) || p.startsWith(n)));
+
+/* { assunto, idioma, resposta } ou null. Pura. */
+export function funcaoPronta(texto) {
+  const t = String(texto || "").trim();
+  if (!t || t.length > 80) return null;
+  const lingua = linguaDaPergunta(t);
+  if (lingua === "outra" || lingua === "es") return null; // o catálogo é em português e inglês
+  const apelido = (w) => Object.values(APELIDOS).some((a) => a.split(" ").includes(w));
+  const palavras = chaveDaPergunta(t).split(" ").filter((w) => (w.length >= 4 || apelido(w)) && !GENERICAS.has(w));
+  if (!palavras.length || palavras.length > 3) return null;
+  const linguas = lingua ? [lingua] : ["pt", "en"];
+  /* Mais de uma função serve: ganha a do apelido exato ("evento" é a
+     Agenda, não o "Evento a partir do print"), depois a que começa com a
+     mesma palavra, depois a que começa parecido. Empate: a IA decide. */
+  const achadas = [];
+  for (const f of FUNCOES_PRONTAS) {
+    for (const l of linguas) {
+      const nome = f.nomes[l];
+      if (!palavras.every((p) => nome.some((n) => batePalavra(p, n)))) continue;
+      const nota = palavras.some((p) => f.apelidos.includes(p)) ? 3 : nome[0] === palavras[0] ? 2 : batePalavra(palavras[0], nome[0] || "") ? 1 : 0;
+      achadas.push({ f, l, nota });
+      break;
+    }
+  }
+  const maior = Math.max(-1, ...achadas.map((a) => a.nota));
+  const escolhidas = achadas.filter((a) => a.nota === maior);
+  if (escolhidas.length !== 1) return null;
+  const { f, l } = escolhidas[0];
+  return { assunto: `funcao:${f.chave}`, idioma: l, resposta: f.respostas[l] };
 }
 
 /* ---------------- o que pode ir para a memória ---------------- */

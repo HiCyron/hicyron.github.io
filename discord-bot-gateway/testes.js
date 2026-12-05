@@ -13028,7 +13028,7 @@ function conferirCartao(onde, embed, componentes = []) {
     "IA_RESPOSTA_MAX", "IA_FILA_MAX", "IA_CONVERSAS_MAX", "IA_TRADUZIR", "HOSTS_DA_IA", "conversasDaIA", "perguntasHoje",
     "usoDaIA", "chaveDaIA", "tetoDaIA", "COMECOS_DE_PERGUNTA", "parecePergunta", "vaiParaAIA",
     "GOLPES_DO_MENU_DE_CONTEXTO", "roteiroDaIA", "primeiraFrase", "roteiroGuardado", "fraseDoBeta", "linksDoRoteiro", "trocarNaLingua", "roteiroAtual", "versaoDoRoteiro", "OUTROS_NOMES_DOS_HEROIS",
-    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "eventoDoJogoCitado", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "DIGITANDO_MIN", "DIGITANDO_MAX", "tempoDigitando", "digitarUmPouco", "lembrarConversa", "MARCA_DA_ORIGEM", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "respostaQueServe", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
+    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "eventoDoJogoCitado", "PERGUNTA_DE_COMO", "textoDaFichaDoEvento", "fichaDeEventoPronta", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "DIGITANDO_MIN", "DIGITANDO_MAX", "tempoDigitando", "digitarUmPouco", "lembrarConversa", "MARCA_DA_ORIGEM", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "respostaQueServe", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
     "conferirChaveDaIA", "janelaDaIA", "iaPronta", "TRADUZIR_A_PERGUNTA"]);
   /* A instalação na conta liga na partida (ligarNaConta); aqui ela começa
      desligada, como num bot que ainda não conseguiu falar com o Discord. */
@@ -13057,6 +13057,8 @@ function conferirCartao(onde, embed, componentes = []) {
   const roteiro = IA.roteiroDaIA({ convite: "https://discord.com/oauth2/authorize?client_id=1", suporte: "https://discord.gg/suporte", beta: "" });
   verdade("o roteiro diz quem ela é e as regras", roteiro.startsWith(roteiroJs.QUEM_SOU) && roteiroJs.REGRAS.every((r) => roteiro.includes(r)));
   verdade("e ensina a resposta de quando é texto para traduzir", roteiro.includes(IA.IA_TRADUZIR));
+  /* Quando a IA entra, gasta menos (05/12/2026): lembra 2 trocas (eram 3) e cada pessoa faz até 10 perguntas por dia (eram 20; o /admin muda). */
+  ok("histórico curto e teto do dia", [IA.IA_TURNOS, IA.IA_POR_DIA, IA.tetoDaIA({}), IA.tetoDaIA({ ia_por_dia: "25" })], [4, 10, 10, 25]);
   verdade("sem saber do jogo ou do servidor, manda para quem sabe (dono ou ADMs, R4/R5)", /quem sabe é o dono do servidor ou os ADMs \(na aliança, R4\/R5\)/.test(roteiro));
   for (const r of doCliente()) verdade(`o roteiro sabe da função "${r.nome.pt}"`, roteiro.includes(r.nome.pt));
   for (const c of GLOBAIS_DO_CYRON.filter((x) => x.name !== "admin")) {
@@ -13099,6 +13101,13 @@ function conferirCartao(onde, embed, componentes = []) {
   ok("conversa fiada não traz função nenhuma", IA.funcoesCitadas("obrigado"), "");
   verdade("o Urso citado traz a ficha conferida", IA.eventoDoJogoCitado("Como funciona essa armadilha?").includes("volta a cada 2 dias"));
   verdade("o Castelo traz a ficha do Castelo", IA.eventoDoJogoCitado("e a batalha do castelo?").startsWith("Batalha do Castelo (evento do Kingshot)"));
+  ok("ficha pronta só para pergunta de COMO (\"e o castelo?\" pode ser \"quando é?\")", await IA.fichaDeEventoPronta("e o castelo?", "u"), null);
+  ok("em português, a ficha como está", (await IA.fichaDeEventoPronta("como funciona o castelo?", "u"))?.idioma, "pt");
+  const nalinguaDeAntes = globalThis.nalingua;
+  globalThis.nalingua = async (idioma, g, f) => [`[${idioma}] ${f}`];
+  verdade("em inglês, passa pelo tradutor (não pela IA)", (await IA.fichaDeEventoPronta("how does the castle battle work?", "u"))?.resposta.startsWith("[en] 🏰"));
+  ok("língua sem prontas: a IA", await IA.fichaDeEventoPronta("comment fonctionne le château?", "u"), null);
+  globalThis.nalingua = nalinguaDeAntes;
   ok("o duelo da CYRON não é evento do jogo", IA.eventoDoJogoCitado("como funciona o duelo?"), "");
   ok("conversa fiada não traz evento", IA.eventoDoJogoCitado("obrigado"), "");
   verdade("resposta de verdade serve para a memória", IA.respostaQueServe("Abra o /cyron, vá em Eventos e toque em Criar evento. Escolha o horário e eu aviso todo mundo antes."));
@@ -13170,11 +13179,14 @@ function conferirCartao(onde, embed, componentes = []) {
   ajustesIA = { ia_chave: "cifrada" };
   fila.push(resposta(200, { choices: [{ message: { content: "Use `/niveis` com ligar = True." } }],
     usage: { total_tokens: 4000, prompt_tokens: 3900, prompt_tokens_details: { cached_tokens: 3500 } } }));
-  ok("pergunta: a IA responde", await IA.responderComIA(dm(), "como ligo os níveis?"), "respondeu");
+  /* "como ligo os níveis?" sozinho já sai pronto do catálogo; com o detalhe
+     ("só para os admins"), é pergunta para a IA. */
+  globalThis.esperarDigitando = async () => {};
+  ok("pergunta: a IA responde", await IA.responderComIA(dm(), "como ligo os níveis só para os admins?"), "respondeu");
   const enviada = chamadas[0].corpo.messages;
   verdade("o roteiro vai primeiro, como sistema (é ele que entra no cache)", enviada[0].role === "system" && enviada[0].content.includes(roteiroJs.QUEM_SOU));
   verdade("e a pergunta por último, com o detalhe da função citada para consulta",
-    enviada.at(-1).role === "user" && enviada.at(-1).content.startsWith("como ligo os níveis?\n\n(Para consulta, do roteiro: Níveis"));
+    enviada.at(-1).role === "user" && enviada.at(-1).content.startsWith("como ligo os níveis só para os admins?\n\n(Para consulta, do roteiro: Níveis"));
   verdade("a resposta chega com a marca de IA e o botão de suporte",
     falado[0].content.startsWith("Use `/niveis`") && /🤖 CYRON AI/.test(falado[0].content) &&
     falado[0].components[0].components.some((c) => c.url === SUPORTE.link));
@@ -13208,10 +13220,10 @@ function conferirCartao(onde, embed, componentes = []) {
     IA.tempoDigitando("Oi!") < 1000 && IA.tempoDigitando("x".repeat(5000)) === IA.DIGITANDO_MAX);
   ok("\"merhaba\" ganha resposta em turco", (await IA.responderComIA(dm("u-tr"), "merhaba"), falado.at(-1).content.split("\n")[0]), "Merhaba! 😊 CYRON ile ilgili nasıl yardımcı olabilirim?");
   fila.push(resposta(200, { choices: [{ message: { content: "No painel, em Eventos." } }] }));
-  await IA.responderComIA(dm("u-oi"), "como ligo a agenda?");
+  await IA.responderComIA(dm("u-oi"), "como ligo a agenda só para os admins?");
   ok("e a continuação leva o oi junto (ela lembra da conversa)", chamadas.at(-1).corpo.messages.slice(1).map((m) => m.role), ["user", "assistant", "user"]);
   ok("o que veio pronto está na conversa lembrada", chamadas.at(-1).corpo.messages[1].content, "oi");
-  verdade("pergunta do meio da conversa não vai para a memória", !guardadas.some(([, l]) => l.pergunta === "como ligo a agenda?"));
+  verdade("pergunta do meio da conversa não vai para a memória", !guardadas.some(([, l]) => l.pergunta === "como ligo a agenda só para os admins?"));
 
   antesDaPronta = chamadas.length;
   ok("pergunta comum: resposta pronta", await IA.responderComIA(dm("u-preco"), "quanto custa?"), "respondeu");
@@ -13250,10 +13262,17 @@ function conferirCartao(onde, embed, componentes = []) {
   /* A Armadilha do Urso (05/12/2026): a IA devolveu "como posso te ajudar?",
      e a não-resposta foi para a memória. */
   fila.push(resposta(200, { choices: [{ message: { content: "Oi! Eu sou a CYRON. Como posso te ajudar com a configuração ou uso da CYRON no Discord?" } }] }));
-  await IA.responderComIA(dm("u-urso"), "Como funciona essa armadilha?");
+  await IA.responderComIA(dm("u-cel"), "posso usar a cyron no celular?");
   ok("não-resposta não vai para a memória", guardadas.length, 0);
-  verdade("e a pergunta do Urso leva a ficha dele para a IA", /Armadilha do Urso \(Bear Trap\)/.test(chamadas.at(-1).corpo.messages.at(-1).content) &&
-    /30 minutos/.test(chamadas.at(-1).corpo.messages.at(-1).content));
+  /* E agora a armadilha nem chega à IA: a ficha conferida sai pronta. */
+  antesDaPronta = chamadas.length;
+  await IA.responderComIA(dm("u-urso"), "Como funciona essa armadilha?");
+  verdade("a pergunta do Urso sai pronta, com a ficha conferida e sem a Groq", /Armadilha do Urso \(Bear Trap\)/.test(falado.at(-1).content) &&
+    /30 minutos/.test(falado.at(-1).content) && /⚡ CYRON AI$/.test(falado.at(-1).content) && chamadas.length === antesDaPronta);
+  await IA.responderComIA(dm("u-cast"), "como funciona a batalha do castelo?");
+  verdade("o Castelo também", falado.at(-1).content.startsWith("🏰 **Batalha do Castelo**") && chamadas.length === antesDaPronta);
+  await IA.responderComIA(dm("u-duelo"), "como funciona o duelo?");
+  verdade("e \"como funciona o duelo?\" sai do catálogo, sem a Groq", falado.at(-1).content.startsWith("**Duelo de personagens da história**") && chamadas.length === antesDaPronta);
 
   /* 👍/👎 */
   const notas = [];
@@ -13274,14 +13293,14 @@ function conferirCartao(onde, embed, componentes = []) {
   ajustesIA = { ia_chave: "cifrada", ia_por_dia: "1" };
   falado.length = 0;
   const antes = chamadas.length;
-  ok("passou do limite do dia: menu de assuntos", await IA.responderComIA(dm(), "e o duelo, como funciona?"), "respondeu");
+  ok("passou do limite do dia: menu de assuntos", await IA.responderComIA(dm(), "posso usar no celular?"), "respondeu");
   verdade("com uma frase honesta, e sem chamar a Groq", falado[0].embeds[0].title === "menu de assuntos" &&
     /Por hoje/.test(falado[0].content) && chamadas.length === antes);
 
   ajustesIA = { ia_chave: "cifrada" };
   falado.length = 0;
   fila.push(resposta(429, {}), resposta(429, {}));
-  ok("Groq sem fôlego: menu de assuntos", await IA.responderComIA(dm("u2"), "como ligo a agenda?"), "respondeu");
+  ok("Groq sem fôlego: menu de assuntos", await IA.responderComIA(dm("u2"), "como ligo a agenda só para os admins?"), "respondeu");
   verdade("e a pergunta perdida não gasta o limite", /sem fôlego/.test(falado[0].content) && IA.perguntasHoje.get("u2").n === 0);
   globalThis.fetch = fetchDeVerdade;
 
@@ -19786,6 +19805,18 @@ process.on("exit", () => {
   }
   verdade("nome do produto com maiúscula pode", P.podeGuardar("como faço a CYRON traduzir no Discord?"));
   verdade("o I do inglês não é nome", P.podeGuardar("how do I set up the events?"));
+  /* "Como funciona X?" de cada função do catálogo, sem IA. */
+  ok("duelo", P.funcaoPronta("como funciona o duelo?")?.assunto, "funcao:duelo");
+  ok("em inglês", [P.funcaoPronta("how do levels work?")?.assunto, P.funcaoPronta("how do levels work?")?.idioma], ["funcao:niveis", "en"]);
+  ok("pelo apelido: agenda é a de eventos", P.funcaoPronta("como funciona a agenda?")?.assunto, "funcao:eventos");
+  ok("\"evento\" é a agenda, não o evento do print", P.funcaoPronta("como crio um evento?")?.assunto, "funcao:eventos");
+  ok("xp é dos níveis", P.funcaoPronta("como ganho xp?")?.assunto, "funcao:niveis");
+  ok("cargos: a que começa com a palavra", P.funcaoPronta("cargos")?.assunto, "funcao:cargos");
+  ok("figurinhas: a da CYRON, não a do espelho", P.funcaoPronta("figurinhas")?.assunto, "funcao:figurinhas");
+  ok("o que não é função fica para a IA", P.funcaoPronta("posso usar no celular?"), null);
+  ok("espanhol não usa o catálogo (é em português e inglês)", P.funcaoPronta("cómo funciona el duelo?"), null);
+  verdade("a resposta tem o nome, o plano, o que faz e onde fica", /^\*\*Duelo de personagens da história\*\* · grátis\n.+\n👉 /s.test(P.funcaoPronta("como funciona o duelo?").resposta));
+  verdade("toda função do catálogo tem resposta nas duas línguas", P.FUNCOES_PRONTAS.every((f) => f.respostas.pt && f.respostas.en && f.nomes.pt.length && f.nomes.en.length));
 
   /* Os {marcadores} na língua da resposta. */
   const nomes = ["client", "linkDeConvite", "contaLigada", "linkDaConta", "SUPORTE", "BETA", "BETA_ATE", "venceEm"];
