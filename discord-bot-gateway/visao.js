@@ -20,7 +20,9 @@
      GET  /visao/canais?g=<id>          -> os canais de texto de um servidor
      GET  /visao/mensagens?c=<id>[&antes=<id>|&depois=<id>]
      GET  /visao/admin/numeros          -> o painel do dono (metricas do /admin)
-     POST /visao/enviar  {c, texto}     -> fala no canal como a CYRON
+     POST /visao/enviar  {c, texto, codigo?} -> fala no canal como a CYRON (com o código de envio)
+     GET  /visao/codigo                 -> o código de envio: criado? liberado até? travado até?
+     POST /visao/codigo {acao, novo, atual?} -> criar (só se não existe) ou trocar o código
      POST /visao/funcao  {g, funcao, ligado} -> liga/desliga uma função do servidor
      GET  /visao/diagnostico?g=<id>     -> o que pode estar errado no servidor
      POST /visao/consertar {g, o}       -> uma ação de conserto do diagnóstico
@@ -43,7 +45,7 @@
    arquivo nos testes nao liga servidor nenhum. */
 
 import { createServer } from "node:http";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { WebSocketServer } from "ws";
 
 const API = "https://discord.com/api/v10";
@@ -401,6 +403,126 @@ export function trocarAtalhos(texto, lista) {
   });
 }
 
+/* ---------------- o código de envio ----------------
+
+   Dono, 06/12: "O 5 podemos fazer e ter um código para enviar" -- confirmar
+   antes de falar como a CYRON, e um código só dele. O login do Discord abre o
+   app; o código é o segundo cadeado para FALAR: quem conseguir abrir o app (o
+   celular dele desbloqueado, um login vazado) lê, mas não escreve.
+
+   - O código mora no banco só como scrypt com sal (nunca o número).
+   - Acertou: liberado por 10 minutos naquele login (responder três pessoas
+     no privado não pede o código três vezes).
+   - 5 erros seguidos: o envio trava por 15 minutos e o dono é avisado.
+   - Sem `lerCodigo` nas dependências, a porta não existe (quem liga a Visão
+     sem banco, e os testes antigos). */
+export const CODIGO_LIBERA = 10 * 60 * 1000;
+export const CODIGO_ERROS = 5;
+export const CODIGO_TRAVA = 15 * 60 * 1000;
+const CODIGO_CACHE = 60 * 1000;
+
+export const codigoValido = (x) => /^\d{4,8}$/.test(String(x ?? ""));
+
+export function cifrarCodigo(codigo, sal = randomBytes(16).toString("hex")) {
+  return `scrypt:${sal}:${scryptSync(String(codigo), sal, 32).toString("hex")}`;
+}
+
+export function conferirCodigo(codigo, guardado) {
+  const [tipo, sal, h] = String(guardado || "").split(":");
+  if (tipo !== "scrypt" || !sal || !/^[0-9a-f]{64}$/.test(h || "") || !codigoValido(codigo)) return false;
+  return timingSafeEqual(Buffer.from(h, "hex"), scryptSync(String(codigo), sal, 32));
+}
+
+const liberados = new Map();               // chave do login -> até quando envia sem o código
+const porta = { erros: 0, travadoAte: 0 };
+let codigoLembrado = { valor: undefined, ate: 0 };
+
+/* Só para os testes começarem do zero. */
+export function zerarPortaDoCodigo() {
+  liberados.clear(); porta.erros = 0; porta.travadoAte = 0; codigoLembrado = { valor: undefined, ate: 0 };
+}
+
+const portaLigada = () => typeof d?.lerCodigo === "function";
+
+async function codigoGuardado(agora = Date.now()) {
+  if (codigoLembrado.valor !== undefined && codigoLembrado.ate > agora) return codigoLembrado.valor;
+  const valor = (await d.lerCodigo()) || null;
+  codigoLembrado = { valor, ate: agora + CODIGO_CACHE };
+  return valor;
+}
+
+function liberar(chave, agora) {
+  for (const [k, ate] of liberados) if (ate <= agora) liberados.delete(k);
+  liberados.set(chave, agora + CODIGO_LIBERA);
+}
+
+export async function estadoDoCodigo(chave, agora = Date.now()) {
+  if (!portaLigada()) return { ligado: false };
+  const ate = liberados.get(chave) || 0;
+  return { ligado: true, criado: !!(await codigoGuardado(agora)), liberado_ate: ate > agora ? ate : 0,
+    travado_ate: porta.travadoAte > agora ? porta.travadoAte : 0 };
+}
+
+const travado = () => ({ status: 423, corpo: { erro: "o envio está travado por erros no código; espere alguns minutos",
+  codigo: "travado", travado_ate: porta.travadoAte } });
+
+/* Errou: conta; no quinto, trava e avisa o dono. */
+function errouCodigo(agora) {
+  porta.erros += 1;
+  if (porta.erros < CODIGO_ERROS) {
+    return { status: 403, corpo: { erro: "código errado", codigo: "errado", restam: CODIGO_ERROS - porta.erros } };
+  }
+  porta.erros = 0;
+  porta.travadoAte = agora + CODIGO_TRAVA;
+  liberados.clear();
+  console.log("visao: codigo de envio errado 5 vezes; travei o envio por 15 minutos");
+  try {
+    d.avisarDono?.("🔐 **Alguém errou o código de envio do app 5 vezes.** O envio como CYRON pelo app ficou " +
+      "travado por 15 minutos. Se não foi você, troque a senha do Discord e me avise.");
+  } catch { /* o aviso não derruba a trava */ }
+  return travado();
+}
+
+/* A porta do envio: null = pode passar; senão, { status, corpo } da recusa. */
+export async function portaDoEnvio(chave, codigo, agora = Date.now()) {
+  if (!portaLigada()) return null;
+  if (porta.travadoAte > agora) return travado();
+  const guardado = await codigoGuardado(agora);
+  if (!guardado) return { status: 428, corpo: { erro: "crie o seu código de envio primeiro", codigo: "criar" } };
+  const digitado = codigo == null ? "" : String(codigo);
+  if (!digitado) {
+    return (liberados.get(chave) || 0) > agora ? null : { status: 403, corpo: { erro: "digite o seu código", codigo: "pedir" } };
+  }
+  if (!conferirCodigo(digitado, guardado)) return errouCodigo(agora);
+  porta.erros = 0;
+  liberar(chave, agora);
+  return null;
+}
+
+/* Criar (só quando não existe) ou trocar (pedindo o atual). */
+export async function mudarCodigo(chave, corpo, agora = Date.now()) {
+  if (!portaLigada() || typeof d.gravarCodigo !== "function") return { status: 404, corpo: { erro: "nao existe" } };
+  const acao = String(corpo?.acao || "");
+  const novo = String(corpo?.novo ?? "");
+  if (acao !== "criar" && acao !== "trocar") return { status: 400, corpo: { erro: "ação desconhecida" } };
+  if (!codigoValido(novo)) return { status: 400, corpo: { erro: "o código tem de 4 a 8 números" } };
+  if (porta.travadoAte > agora) return travado();
+  const guardado = await codigoGuardado(agora);
+  if (acao === "criar" && guardado) return { status: 409, corpo: { erro: "já existe um código", codigo: "existe" } };
+  if (acao === "trocar") {
+    if (!guardado) return { status: 428, corpo: { erro: "crie o seu código de envio primeiro", codigo: "criar" } };
+    if (!conferirCodigo(String(corpo?.atual ?? ""), guardado)) return errouCodigo(agora);
+  }
+  const valor = cifrarCodigo(novo);
+  await d.gravarCodigo(valor);
+  codigoLembrado = { valor, ate: agora + CODIGO_CACHE };
+  porta.erros = 0;
+  liberados.clear();
+  liberar(chave, agora);
+  console.log(`visao: o dono ${acao === "criar" ? "criou" : "trocou"} o codigo de envio`);
+  return { status: 200, corpo: await estadoDoCodigo(chave, agora) };
+}
+
 /* ---------------- quem esta pedindo ---------------- */
 
 /* Login ja' conferido: hash do token -> { id (ou null se recusado), ate }.
@@ -464,6 +586,7 @@ async function donoDoLogin(token, ip = "?") {
 export function esquecerLogin(token) {
   const chave = chaveDoLogin(token);
   logins.delete(chave);
+  liberados.delete(chave);
   for (const s of aoVivo) if (s.chave === chave) s.ws.close(4001, "saiu");
 }
 
@@ -665,6 +788,19 @@ async function atender(req, res) {
     }, cab);
   }
 
+  /* 🔐 o código de envio: o estado (criado? liberado até? travado até?) e
+     criar/trocar. Nunca devolve o código nem o que está guardado. */
+  if (rota === "GET /visao/codigo") {
+    return responder(res, 200, await estadoDoCodigo(chaveDoLogin(token)), cab);
+  }
+  if (rota === "POST /visao/codigo") {
+    let corpo;
+    try { corpo = await lerCorpo(req); }
+    catch { return responder(res, 413, { erro: "pedido grande demais" }, cab); }
+    const r = await mudarCodigo(chaveDoLogin(token), corpo);
+    return responder(res, r.status, r.corpo, cab);
+  }
+
   if (rota === "GET /visao/emojis") {
     return responder(res, 200, { emojis: emojisParaVisao(c.application?.emojis?.cache?.values?.() || []) }, cab);
   }
@@ -781,6 +917,10 @@ async function atender(req, res) {
     if (envio.erro) return responder(res, 400, { erro: envio.erro }, cab);
     const canal = await canalDeTexto(envio.canal);
     if (!canal) return responder(res, 404, { erro: "canal nao encontrado" }, cab);
+    /* 🔐 O segundo cadeado: sem o código (ou fora dos 10 minutos liberados),
+       nada sai. Depois do canal, para um canal errado não gastar tentativa. */
+    const barrado = await portaDoEnvio(chaveDoLogin(token), corpo?.codigo);
+    if (barrado) return responder(res, barrado.status, barrado.corpo, cab);
     /* O atalho :nome: vira o emoji da CYRON. Emoji ocupa mais letras que o
        atalho: o limite do Discord é conferido DEPOIS da troca. */
     const conteudo = trocarAtalhos(envio.texto, emojisParaVisao(c.application?.emojis?.cache?.values?.() || []));
@@ -796,7 +936,8 @@ async function atender(req, res) {
       console.log(`visao: o dono ${dono} falou como a CYRON em ${onde}`);
       /* O registro da vigia: "quem mandou isso?" tem resposta (cyron_vigia). */
       try { d.aoEnviar?.({ dono, canal, enviada }); } catch { /* registro não derruba o envio */ }
-      return responder(res, 200, { mensagem: mensagemParaVisao(enviada) }, cab);
+      return responder(res, 200, { mensagem: mensagemParaVisao(enviada),
+        liberado_ate: (await estadoDoCodigo(chaveDoLogin(token))).liberado_ate || 0 }, cab);
     } catch (e) {
       console.error("visao: nao consegui mandar:", e?.message || e);
       return responder(res, 403, { erro: "a CYRON nao conseguiu falar nesse canal (permissao?)" }, cab);
