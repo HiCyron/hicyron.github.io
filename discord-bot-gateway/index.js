@@ -493,6 +493,46 @@ function menuIdioma() {
 }
 
 
+/* Os nomes que a pessoa DIGITA em vez de tocar no menu: além do português e do
+   nome na própria língua (que já estão em LINGUAS_MENU), o inglês e as grafias
+   de quem escreve sem acento ou em espanhol/francês. */
+const NOMES_DIGITADOS = {
+  pt: ["portuguese", "portugues", "portugais", "brasileiro"], en: ["english", "ingles", "anglais", "englisch"],
+  es: ["spanish", "espanol", "castellano", "espagnol"], ko: ["korean", "한국말"], ja: ["japanese", "japones", "にほんご"],
+  "zh-CN": ["chinese", "simplified chinese", "mandarin", "简体中文", "汉语", "普通话", "chino"],
+  de: ["german", "aleman", "allemand"], fr: ["french", "francais"], it: ["italian", "italien"],
+  ru: ["russian", "ruso", "русский язык"], ar: ["arabic", "arabe", "عربي"], tr: ["turkish", "turkce"],
+  id: ["indonesian", "indonesia", "bahasa"], th: ["thai", "ภาษาไทย"], vi: ["vietnamese", "tieng viet"],
+  pl: ["polish"], nl: ["dutch"], tl: ["tagalog"], hi: ["हिंदी"], uk: ["ukrainian"],
+  "zh-TW": ["traditional chinese", "繁体中文", "繁中"], ms: ["malay", "melayu"],
+};
+
+/* Pura. A língua que a pessoa DIGITOU no privado em vez de tocar no menu
+   (dono, 06/12: a Lilith escreveu "Français" embaixo do convite "Read this
+   server in your language?" e a IA respondeu "Bonjour! Comment puis-je
+   t'aider?" -- a escolha não aconteceu, e ainda gastou IA). Só a mensagem que
+   é SÓ o nome da língua, a bandeira, ou os dois: "Français", "english",
+   "🇫🇷", "Português 🇧🇷". Frase com mais coisa continua indo para a conversa.
+   Devolve o código do menu, ou "". */
+function linguaDigitada(texto) {
+  const bruto = String(texto || "").trim();
+  if (!bruto || bruto.length > 40) return "";
+  const sinais = bruto.match(/[\u{1F1E6}-\u{1F1FF}]{2}|🏮/gu) || [];
+  const limpar = (x) => String(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[.!?,;:¡¿~"'()*_\-]+/g, " ").replace(/\s+/g, " ").trim();
+  const resto = limpar(bruto.replace(/[\u{1F1E6}-\u{1F1FF}]{2}|🏮/gu, " "));
+  if (resto) {
+    for (const [cod, pt, , proprio] of LINGUAS_MENU) {
+      const nomes = [pt, proprio, ...(NOMES_DIGITADOS[cod] || [])].filter(Boolean).map(limpar);
+      if (nomes.includes(resto)) return cod;
+    }
+    return "";
+  }
+  if (sinais.length !== 1) return "";
+  const cod = idiomaDaBandeira(sinais[0]);
+  return LINGUAS_MENU.some(([c]) => c === cod) ? cod : "";
+}
+
 /* Quem entra direto pelo Discord (sem passar pelo cadastro do portal) nao
    dispara o gatilho do banco -- esse listener cobre esse caso, mandando o
    mesmo aviso com GIF + seletor de idioma direto pelo bot. */
@@ -30016,6 +30056,19 @@ async function atenderNoPrivado(msg) {
     return falarNoPrivado(msg, telaDoIdioma());
   }
 
+  /* Digitou o nome da língua (ou a bandeira) em vez de tocar no menu: a
+     escolha acontece aqui, como no menu, sem passar pela IA. */
+  const digitada = linguaDigitada(texto);
+  if (digitada) {
+    contarUso("idioma");
+    await salvarIdiomaJogador(msg.author.id, digitada).catch((e) =>
+      console.error("privado: nao consegui salvar o idioma digitado:", e?.message || e));
+    rastrear("escolha", "escolheu", { usuario: msg.author.id, detalhe: `${digitada} · digitado no privado` });
+    const tela = await telaDeApresentacao(digitada);
+    if (await falarNoPrivado(msg, { ...tela, content: `✅ ${nomeNaPropriaLingua(digitada)}` })) marcarApresentado(msg.author.id);
+    return;
+  }
+
   /* A IA conversa (vaiParaAIA). O cartao de apresentacao so' aparece quando ela
      nao pode responder (desligada, sem chave): ai' ele e' melhor que silencio. */
   const ia = await responderComIA(msg, texto).catch((e) => {
@@ -31096,6 +31149,23 @@ client.on("messageReactionAdd", async (reacao, quem) => {
    menu leva no nome o servidor, o canal, a
    mensagem e QUEM reagiu: no privado so' essa pessoa o ve; na sala (privado
    fechado), so' ela consegue usar. */
+/* Pura. Menção que só existe dentro do servidor vira o nome, em texto. O
+   cartão da bandeira chega no PRIVADO, e lá o Discord não sabe de que servidor
+   é o cargo: "<@&id>" aparecia como um cargo sem nome (dono, 06/12: "@cargo se
+   nos permite el acceso solo en el chat general"). Pessoa e canal vão pelo
+   mesmo caminho; o que eu não acho fica como estava. */
+function mencoesLegiveis(texto, guild) {
+  const nome = (mapa, id) => mapa?.cache?.get?.(id) || null;
+  return String(texto || "")
+    .replace(/<@&(\d+)>/g, (m, id) => { const c = nome(guild?.roles, id); return c?.name ? `@${c.name}` : m; })
+    .replace(/<@!?(\d+)>/g, (m, id) => {
+      const p = nome(guild?.members, id);
+      const n = p?.displayName || p?.user?.username || guild?.client?.users?.cache?.get?.(id)?.username;
+      return n ? `@${n}` : m;
+    })
+    .replace(/<#(\d+)>/g, (m, id) => { const c = nome(guild?.channels, id); return c?.name ? `#${c.name}` : m; });
+}
+
 function cartaoDaBandeira(msg, idioma, traduzido, rodape = "", linguas = [], quem = "", palavras = PALAVRAS_DA_BANDEIRA.en,
   estilo = null, original = "") {
   const p = { ...PALAVRAS_DA_BANDEIRA.en, ...(palavras || {}) };
@@ -31104,9 +31174,9 @@ function cartaoDaBandeira(msg, idioma, traduzido, rodape = "", linguas = [], que
      cartão de sempre. */
   const e = estilo || PADRAO_DO_ESTUDIO;
   const compacto = e.cartao_estilo === "compacto";
-  const texto = String(traduzido || "").slice(0, 3600);
+  const texto = mencoesLegiveis(traduzido, msg.guild).slice(0, 3600);
   const corpo = e.cartao_grande ? texto.split("\n").map((l) => (l.trim() ? `### ${l}` : l)).join("\n") : texto;
-  const linhasDoOriginal = e.cartao_original ? String(original || "").slice(0, 300).split("\n").filter((l) => l.trim()) : [];
+  const linhasDoOriginal = e.cartao_original ? mencoesLegiveis(original, msg.guild).slice(0, 300).split("\n").filter((l) => l.trim()) : [];
   const doOriginal = linhasDoOriginal.length ? "\n\n" + linhasDoOriginal.map((l, i) => `-# ${i ? "" : "💬 "}${l}`).join("\n") : "";
   const autor = msg.member?.displayName || msg.author?.username || "";
   const outras = (linguas || []).filter((l) => l !== idioma && linhaDaLingua(l)).slice(0, 25);
