@@ -16143,7 +16143,7 @@ function conferirCartao(onde, embed, componentes = []) {
     } finally { srv.close(); }
   }
 
-  verdade("o index.js liga a Visão", /ligarVisao\(\{ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp,\s*iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA, aoEnviar: aoEnviarPeloApp \}\)/.test(fonte));
+  verdade("o index.js liga a Visão", /ligarVisao\(\{ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp,\s*iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA, aoEnviar: aoEnviarPeloApp,/.test(fonte));
   const fly = readFileSync(`${aqui}/fly.toml`, "utf8");
   verdade("o Fly entrega a porta da Visão", new RegExp(`internal_port = ${V.PORTA_DA_VISAO}\\b`).test(fly));
   verdade("e NUNCA desliga a máquina por falta de visita", /auto_stop_machines = "off"/.test(fly) && /min_machines_running = 1/.test(fly));
@@ -20007,6 +20007,77 @@ process.on("exit", () => {
   ok("sem servidor não quebra", mencoesLegiveis("<@&15> oi", null), "<@&15> oi");
   const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
   verdade("o cartão da bandeira usa os nomes", /const texto = mencoesLegiveis\(traduzido, msg\.guild\)/.test(idx));
+}
+
+/* ============ 🔐 o código de envio do app ============
+   Dono, 06/12: "O 5 podemos fazer e ter um código para enviar". */
+{
+  const V = await import("./visao.js");
+  verdade("código de 4 a 8 números", V.codigoValido("1234") && V.codigoValido("12345678") &&
+    !V.codigoValido("123") && !V.codigoValido("123456789") && !V.codigoValido("12a4") && !V.codigoValido(null));
+  const cifra = V.cifrarCodigo("482916");
+  verdade("o banco guarda só o scrypt com sal, nunca o número", /^scrypt:[0-9a-f]{32}:[0-9a-f]{64}$/.test(cifra) && !cifra.includes("482916"));
+  verdade("o mesmo código com outro sal dá outra cifra", V.cifrarCodigo("482916") !== cifra);
+  verdade("confere o certo", V.conferirCodigo("482916", cifra));
+  verdade("recusa o errado", !V.conferirCodigo("482917", cifra));
+  verdade("recusa lixo guardado", !V.conferirCodigo("482916", "texto:qualquer") && !V.conferirCodigo("482916", null));
+
+  V.zerarPortaDoCodigo();
+  const banco = { codigo: null }, avisos = [], saiu = [];
+  const canal = { id: "111111111111111111", name: "geral", guild: { id: "g", name: "S" }, isTextBased: () => true,
+    send: async (o) => { saiu.push(o.content); return { id: "m" + saiu.length, createdTimestamp: 1, author: { id: "bot", username: "CYRON", bot: true }, content: o.content, embeds: [] }; } };
+  const cliente = { user: { id: "bot" }, guilds: { cache: new Map() }, channels: { cache: new Map([[canal.id, canal]]), fetch: async () => null },
+    users: { cache: new Map(), fetch: async () => null }, application: { emojis: { cache: new Map() } } };
+  const buscar = async (url, o) => (String(o.headers.Authorization).startsWith("Bearer dono-")
+    ? { ok: true, json: async () => ({ id: "dono" }) } : { ok: false, json: async () => ({}) });
+  const srv = V.ligarVisao({ client: cliente, ehDono: async (id) => id === "dono", buscar,
+    lerCodigo: async () => banco.codigo, gravarCodigo: async (v) => { banco.codigo = v; }, avisarDono: (t) => avisos.push(t) }, 0);
+  await new Promise((r) => (srv.listening ? r() : srv.once("listening", r)));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const pedir = (c, t, o = {}) => fetch(base + c, { ...o, headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" } });
+  const enviar = async (t, extra = {}) => {
+    const r = await pedir("/visao/enviar", t, { method: "POST", body: JSON.stringify({ c: canal.id, texto: "oi", ...extra }) });
+    return [r.status, await r.json()];
+  };
+  const codigo = async (t, corpo) => { const r = await pedir("/visao/codigo", t, { method: "POST", body: JSON.stringify(corpo) }); return [r.status, await r.json()]; };
+  try {
+    const est0 = await (await pedir("/visao/codigo", "dono-a-1234567890")).json();
+    ok("sem código criado, o app sabe que precisa criar", [est0.ligado, est0.criado], [true, false]);
+    const [s0, j0] = await enviar("dono-a-1234567890");
+    ok("sem código, nada sai: pede para criar", [s0, j0.codigo, saiu.length], [428, "criar", 0]);
+    ok("código curto é recusado", (await codigo("dono-a-1234567890", { acao: "criar", novo: "12" }))[0], 400);
+    const [s1, j1] = await codigo("dono-a-1234567890", { acao: "criar", novo: "482916" });
+    verdade("criou: o estado volta liberado, sem o código nem a cifra", s1 === 200 && j1.criado && j1.liberado_ate > Date.now() &&
+      !JSON.stringify(j1).includes("482916") && !JSON.stringify(j1).includes("scrypt"));
+    verdade("no banco, só a cifra", /^scrypt:/.test(banco.codigo));
+    ok("criar de novo por cima não pode (só trocar, com o atual)", (await codigo("dono-a-1234567890", { acao: "criar", novo: "111111" }))[0], 409);
+    const [s2, j2] = await enviar("dono-a-1234567890");
+    verdade("liberado: envia sem digitar, e diz até quando", s2 === 200 && saiu.length === 1 && j2.liberado_ate > Date.now());
+    const [s3, j3] = await enviar("dono-b-1234567890");
+    ok("outro login (outro aparelho) não herda a liberação", [s3, j3.codigo, saiu.length], [403, "pedir", 1]);
+    const [s4] = await enviar("dono-b-1234567890", { codigo: "482916" });
+    ok("com o código certo, sai", [s4, saiu.length], [200, 2]);
+    const [s5, j5] = await enviar("dono-c-1234567890", { codigo: "000000" });
+    ok("código errado: diz quantas tentativas restam", [s5, j5.codigo, j5.restam, saiu.length], [403, "errado", 4, 2]);
+    for (let i = 0; i < 3; i++) await enviar("dono-c-1234567890", { codigo: "000000" });
+    const [s6, j6] = await enviar("dono-c-1234567890", { codigo: "000000" });
+    verdade("no quinto erro, trava e avisa o dono no privado", s6 === 423 && j6.codigo === "travado" && avisos.length === 1 && /5 vezes/.test(avisos[0]));
+    const [s7] = await enviar("dono-a-1234567890");
+    ok("travado, nem quem estava liberado envia", [s7, saiu.length], [423, 2]);
+    const [s8] = await enviar("dono-c-1234567890", { codigo: "482916" });
+    ok("e nem com o código certo, até a trava passar", s8, 423);
+    V.zerarPortaDoCodigo();
+    const [s9, j9] = await codigo("dono-a-1234567890", { acao: "trocar", atual: "999999", novo: "1357" });
+    ok("trocar pede o código atual", [s9, j9.codigo], [403, "errado"]);
+    const [s10] = await codigo("dono-a-1234567890", { acao: "trocar", atual: "482916", novo: "1357" });
+    ok("com o atual certo, troca", s10, 200);
+    ok("o antigo para de valer", (await enviar("dono-d-1234567890", { codigo: "482916" }))[0], 403);
+    ok("o novo vale", (await enviar("dono-d-1234567890", { codigo: "1357" }))[0], 200);
+    ok("quem não é dono nem vê o estado do código", (await pedir("/visao/codigo", "outro-x-1234567890")).status, 403);
+  } finally { srv.close(); V.zerarPortaDoCodigo(); }
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("o bot guarda o código em cyron_ajuste (só o bot lê)", /lerCodigo: async \(\) => \(await ajustes\(\)\)\.visao_codigo \|\| null/.test(idx) &&
+    /gravarCodigo: \(valor\) => porAjuste\("visao_codigo", valor\)/.test(idx));
 }
 
 resumiu = true;

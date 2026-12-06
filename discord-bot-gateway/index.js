@@ -34249,10 +34249,14 @@ async function avisarMensagemDeFora(msg) {
   if (agora - vigiaAvisoEm < VIGIA_INTERVALO) { vigiaCaladas++; return; }
   vigiaAvisoEm = agora;
   const caladas = vigiaCaladas; vigiaCaladas = 0;
-  const texto = textoDaVigia(r, caladas).slice(0, 2000);
+  await avisarDonosNoPrivado(textoDaVigia(r, caladas));
+}
+
+/* Um aviso de segurança no privado de cada dono (a vigia, o código do app). */
+async function avisarDonosNoPrivado(texto) {
   for (const id of await idsDeDono()) {
     const pessoa = await client.users.fetch(id).catch(() => null);
-    await pessoa?.send({ content: texto, allowedMentions: { parse: [] } }).catch(() => {});
+    await pessoa?.send({ content: String(texto).slice(0, 2000), allowedMentions: { parse: [] } }).catch(() => {});
   }
 }
 
@@ -34261,7 +34265,11 @@ function aoEnviarPeloApp({ dono, enviada }) {
 }
 
 ligarVisao({ client, ehDono, numerosDoDono, estatisticasDoServidor: estatisticasDoServidorDoApp, mudarFuncao: mudarFuncaoDoApp, diagnostico: diagnosticoDoServidor, consertar: consertarPeloApp, listarPrivados, lerCalendario: calendarioDaMensagem, pessoa: pessoaDoApp,
-  iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA, aoEnviar: aoEnviarPeloApp });
+  iaDoPrivado, memoriaDaIA, mexerNaMemoria, ajustarIA, aoEnviar: aoEnviarPeloApp,
+  /* 🔐 o código de envio do app: só o scrypt dele, em cyron_ajuste (só o bot lê). */
+  lerCodigo: async () => (await ajustes()).visao_codigo || null,
+  gravarCodigo: (valor) => porAjuste("visao_codigo", valor),
+  avisarDono: (texto) => { avisarDonosNoPrivado(texto).catch(() => {}); } });
 
 client.login(TOKEN).catch((e) => {
   console.error("FATAL: nao consegui entrar no Discord:", e?.message || e);
