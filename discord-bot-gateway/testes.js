@@ -2659,7 +2659,7 @@ function conferirCartao(onde, embed, componentes = []) {
      entram as línguas sem bandeira própria (tâmil, catalão, iorubá...). */
   {
     const { linguasDaBandeira, linhaDaLingua, nomeDoIdioma, cartaoDaBandeira, PALAVRAS_DA_BANDEIRA } =
-      carregar(["linguasDaBandeira", "linhaDaLingua", "nomeDoIdioma", "tituloDaLingua", "PALAVRAS_DA_BANDEIRA", "cartaoDaBandeira"]);
+      carregar(["linguasDaBandeira", "linhaDaLingua", "nomeDoIdioma", "tituloDaLingua", "PALAVRAS_DA_BANDEIRA", "mencoesLegiveis", "cartaoDaBandeira"]);
     const bandeiraDe = (pais) => [...pais].map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65)).join("");
     const errados = Object.entries(LINGUAS_DO_PAIS)
       .filter(([pais, ls]) => idiomaDaBandeira(bandeiraDe(pais)) !== ls[0] || ls.some((l) => !linhaDaLingua(l)) || ls.length > 25)
@@ -2771,7 +2771,7 @@ function conferirCartao(onde, embed, componentes = []) {
 
     /* O cartão da bandeira com o estilo de quem reagiu. */
     Object.assign(globalThis, carregar(["SITE_DO_CYRON"]));
-    const E = carregar(["linhaDaLingua", "tituloDaLingua", "PALAVRAS_DA_BANDEIRA", "cartaoDaBandeira", "TEXTOS_DO_ESTUDIO",
+    const E = carregar(["linhaDaLingua", "tituloDaLingua", "PALAVRAS_DA_BANDEIRA", "mencoesLegiveis", "cartaoDaBandeira", "TEXTOS_DO_ESTUDIO",
       "LINK_DO_VOTO", "botoesDoPerfil", "painelDoEstudio", "novidadesDoVoto"]);
     const msg = { id: "m1", url: "https://discord.com/channels/g1/c1/m1", guild: { id: "g1", name: "Servidor" },
       channel: { id: "c1", name: "geral" }, author: { username: "ana", displayAvatarURL: () => "https://x/a.png" }, member: { displayName: "Ana" } };
@@ -19971,6 +19971,42 @@ process.on("exit", () => {
   const aviso = T.textoDaVigia({ ...r, quando: "2026-12-05T23:03:00.000Z" }, 2);
   verdade("o aviso diz onde, quando e o quê", aviso.includes("#event-guide-pt · TOP") && aviso.includes("<t:1796511780:f>") &&
     aviso.includes("> HUGITOUT") && aviso.includes("e mais 2"));
+}
+
+/* ============ a língua DIGITADA no privado ============
+   Dono, 06/12: a Lilith escreveu "Français" embaixo do convite de idioma, e a
+   IA respondeu "Bonjour! Comment puis-je t'aider?" -- sem escolher nada. */
+{
+  const { linguaDigitada } = carregar(["LINGUAS_MENU", "paisDaBandeira", "IDIOMA_DO_PAIS", "PAIS_DA_BANDEIRA_EXTRA",
+    "BANDEIRAS_DO_RESTO_DO_MUNDO", "LINGUAS_DO_PAIS", "idiomaDaBandeira", "NOMES_DIGITADOS", "linguaDigitada"]);
+  const casos = [["Français", "fr"], ["francais", "fr"], ["FRENCH", "fr"], ["english", "en"], ["Inglês", "en"],
+    ["  Español! ", "es"], ["espanol", "es"], ["Português 🇧🇷", "pt"], ["🇫🇷", "fr"], ["🇺🇸", "en"], ["🏮", "zh-TW"],
+    ["日本語", "ja"], ["한국어", "ko"], ["ไทย", "th"], ["Tiếng Việt", "vi"], ["हिन्दी", "hi"], ["繁體中文", "zh-TW"],
+    ["中文", "zh-CN"], ["Русский", "ru"], ["العربية", "ar"], ["Türkçe", "tr"], ["Bahasa Indonesia", "id"], ["Deutsch", "de"],
+    ["tagalog", "tl"], ["Bahasa Melayu", "ms"], ["Українська", "uk"]];
+  for (const [txt, cod] of casos) ok(`"${txt}" escolhe ${cod}`, linguaDigitada(txt), cod);
+  for (const txt of ["I speak French", "Français please", "hello", "oi", "🇫🇷 hello", "🇫🇷🇧🇷", "como instalo?", "", "🇦🇶"]) {
+    ok(`"${txt}" não é escolha de língua`, linguaDigitada(txt), "");
+  }
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  const privado = idx.slice(idx.indexOf("async function atenderNoPrivado"), idx.indexOf("async function comandoAjuda"));
+  verdade("no privado, a língua digitada é escolhida ANTES da IA",
+    privado.indexOf("linguaDigitada(texto)") > 0 && privado.indexOf("linguaDigitada(texto)") < privado.indexOf("responderComIA("));
+  verdade("e salva como o menu salva", /if \(digitada\) \{[^]*?salvarIdiomaJogador\(msg\.author\.id, digitada\)/.test(privado));
+}
+
+/* ============ menção no cartão da bandeira (vai para o privado) ============ */
+{
+  const { mencoesLegiveis } = carregar(["mencoesLegiveis"]);
+  const mapa = (o) => ({ cache: new Map(Object.entries(o)) });
+  const guild = { roles: mapa({ 15: { name: "R4" } }), members: mapa({ 22: { displayName: "Lilith" } }),
+    channels: mapa({ 33: { name: "general-chat" } }), client: { users: mapa({ 44: { username: "crusito" } }) } };
+  ok("cargo vira o nome", mencoesLegiveis("<@&15> se nos permite el acceso", guild), "@R4 se nos permite el acceso");
+  ok("pessoa e canal também", mencoesLegiveis("<@22> e <@!44> no <#33>", guild), "@Lilith e @crusito no #general-chat");
+  ok("o que eu não acho fica como estava", mencoesLegiveis("<@&99> <#98>", guild), "<@&99> <#98>");
+  ok("sem servidor não quebra", mencoesLegiveis("<@&15> oi", null), "<@&15> oi");
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("o cartão da bandeira usa os nomes", /const texto = mencoesLegiveis\(traduzido, msg\.guild\)/.test(idx));
 }
 
 resumiu = true;
