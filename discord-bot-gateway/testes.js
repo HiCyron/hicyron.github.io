@@ -20129,6 +20129,30 @@ process.on("exit", () => {
   verdade("o motivo de verdade vai para o log", /visao: o Discord recusou ler/.test(readFileSync(`${aqui}/visao.js`, "utf8")));
 }
 
+/* ============ 🏆 top 5 de quem mais conversa, no quadro de idiomas ============
+   Dono, 08/12: "depois dos idiomas um top 5 dos membros que mais conversam,
+   ao lado do nome o nível de XP e as vitórias no duelo". */
+{
+  const { linhasDoTop, cartaoDosIdiomas } = carregar(["LINGUAS_MENU", "linhasDoTop", "cartaoDosIdiomas"]);
+  const top = [{ id: "1", nivel: 12, vitorias: 8 }, { id: "2", nivel: 9, vitorias: 1 }, { id: "3", nivel: 7, vitorias: 0 },
+    { id: "4", nivel: 5, vitorias: 3 }, { id: "5", nivel: 2, vitorias: 2 }, { id: "6", nivel: 1, vitorias: 9 }];
+  const l = linhasDoTop(top);
+  ok("só os 5 primeiros", l.length, 5);
+  ok("medalha, nome, nível e vitórias", l[0], "🥇 <@1> · Lv. 12 · ⚔️ 8 wins");
+  ok("singular com uma vitória", l[1], "🥈 <@2> · Lv. 9 · ⚔️ 1 win");
+  ok("do quarto em diante, o número", l[3], "**4.** <@4> · Lv. 5 · ⚔️ 3 wins");
+  const com = cartaoDosIdiomas([["en", 10], ["fr", 9]], ["9"], false, top);
+  verdade("o top vem DEPOIS das línguas", com.description.indexOf("🏆 **Top 5 chatters**") > com.description.indexOf("**9**"));
+  verdade("sem a quantidade de mensagens", !/mensagens|messages/i.test(com.description.split("🏆")[1]));
+  const sem = cartaoDosIdiomas([["en", 10]], [], false, []);
+  verdade("sem níveis (ou sem ninguém), o quadro fica como antes", !sem.description.includes("Top 5"));
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("o top só com os níveis ligados, e só de quem está no servidor",
+    /const top = servidor\.niveis_ligado\s*\? await topDeConversa\(guild\.id, new Set\(membros\.filter\(\(m\) => !m\.bot\)/.test(idx));
+  verdade("a ordem vem das mensagens que os níveis já contam", /order=mensagens\.desc/.test(idx));
+  verdade("a página de privacidade conta do top 5", /top 5 de quem mais conversa/.test(readFileSync(`${aqui}/../cyron/privacidade.html`, "utf8")));
+}
+
 resumiu = true;
 if (falhou.length) {
   console.log(`\n  ${falhou.length} teste(s) falharam de ${passou + falhou.length}:\n`);

@@ -21438,7 +21438,31 @@ function textoDeQuemFalta(sem) {
   return `❓ **Still without a language — ${sem.length}**`;
 }
 
-function cartaoDosIdiomas(porIdioma, sem, desligado = false) {
+/* 🏆 O top 5 de quem mais conversa, embaixo das línguas (dono, 08/12: "depois
+   dos idiomas um top 5 dos membros que mais conversam, e ao lado do nome o
+   nível de XP e as vitórias no duelo"). A ordem vem das mensagens que os
+   níveis já contam (só existe com /niveis ligado); a contagem em si não
+   aparece. As vitórias são as do duelo, que o /duelo já mostra no servidor.
+   Nada novo é guardado e nada passa por tradutor. Pura. */
+function linhasDoTop(top) {
+  const medalha = ["🥇", "🥈", "🥉"];
+  return (top || []).slice(0, 5).map((p, i) => `${medalha[i] || `**${i + 1}.**`} <@${p.id}> · Lv. ${p.nivel} · ` +
+    `⚔️ ${p.vitorias} ${p.vitorias === 1 ? "win" : "wins"}`);
+}
+
+async function topDeConversa(guildId, presentes, n = 5) {
+  const linhas = await sb(`cyron_xp?guild_id=eq.${encodeURIComponent(guildId)}&mensagens=gt.0` +
+    "&select=user_id,xp,mensagens&order=mensagens.desc&limit=25") || [];
+  const top = linhas.filter((l) => presentes.has(String(l.user_id))).slice(0, n);
+  if (!top.length) return [];
+  const duelos = await sb(`cyron_duelo_personagem?user_id=in.(${top.map((l) => encodeURIComponent(l.user_id)).join(",")})` +
+    "&select=user_id,vitorias").catch(() => []) || [];
+  const vitorias = new Map();
+  for (const d of duelos) vitorias.set(String(d.user_id), (vitorias.get(String(d.user_id)) || 0) + (Number(d.vitorias) || 0));
+  return top.map((l) => ({ id: String(l.user_id), nivel: nivelDoXp(l.xp).nivel, vitorias: vitorias.get(String(l.user_id)) || 0 }));
+}
+
+function cartaoDosIdiomas(porIdioma, sem, desligado = false, top = []) {
   const total = porIdioma.reduce((a, [, n]) => a + n, 0);
   const maior = Math.max(1, ...porIdioma.map(([, n]) => n));
   /* Tudo na DESCRICAO, e nao em campos.
@@ -21460,6 +21484,7 @@ function cartaoDosIdiomas(porIdioma, sem, desligado = false) {
       "Choose your language in the menu below and the whole server arrives **translated for you**.",
       "",
       linhas.length ? linhas.join("\n") : "_nobody yet_",
+      ...(top?.length ? ["", "🏆 **Top 5 chatters**", ...linhasDoTop(top)] : []),
     ].join("\n").slice(0, 4000),
     footer: { text: `${total} with a language · ${sem.length} without · daily reminder ${desligado ? "off" : "on"}` },
   };
@@ -21568,9 +21593,14 @@ async function quadroDeIdiomas(guild, servidor, { forcar = false, agora = Date.n
 
   const marcas = await ajustes();
   const desligado = !!marcas[`idioma_lembrete_off:${servidor.id}`];
+  /* O top 5 só com os níveis ligados (é deles que vem a contagem), e só de
+     quem ainda está no servidor. */
+  const top = servidor.niveis_ligado
+    ? await topDeConversa(guild.id, new Set(membros.filter((m) => !m.bot).map((m) => String(m.id)))).catch(() => [])
+    : [];
   const carga = {
     content: textoDeQuemFalta(sem),
-    embeds: [cartaoDosIdiomas(porIdioma, sem, desligado)],
+    embeds: [cartaoDosIdiomas(porIdioma, sem, desligado, top)],
     components: botaoDoLembrete(desligado),
     allowedMentions: { parse: [] },
   };
