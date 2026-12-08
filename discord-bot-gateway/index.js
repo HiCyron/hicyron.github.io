@@ -21472,7 +21472,13 @@ function quantidadeCurta(n) {
   if (v < 1e6) return curto(v / 1000, "k");
   return curto(v / 1e6, "M");
 }
-function linhasDoTop(top, medalha = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"]) {
+/* A bandeira da língua de cada um, na frente do nome (dono, 08/12: "sabe o
+   que falta? o idioma do jogador", com bandeiras nossas balançando ao vento,
+   e "segue na frente do nome"). Sem língua conhecida, sem bandeira. */
+function bandeiraComum(cod) {
+  return LINGUAS_MENU.find(([c]) => c === cod)?.[2] || "";
+}
+function linhasDoTop(top, medalha = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"], bandeira = bandeiraComum) {
   const lista = (top || []).slice(0, 5);
   const maior = Math.max(1, ...lista.map((p) => Number(p.mensagens) || 0));
   const qtd = lista.map((p) => quantidadeCurta(p.mensagens));
@@ -21480,7 +21486,8 @@ function linhasDoTop(top, medalha = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣
   const [cQtd, cLv] = [Math.max(...qtd.map((x) => x.length)), Math.max(...lv.map((x) => x.length))];
   return lista.flatMap((p, i) => {
     const cheios = Math.max(1, Math.round(((Number(p.mensagens) || 0) / maior) * 10));
-    return [`${medalha[i] || "▫️"} **${nomeCurto(p.nome)}**`,
+    const b = p.lingua ? bandeira(p.lingua) : "";
+    return [`${medalha[i] || "▫️"} ${b ? `${b} ` : ""}**${nomeCurto(p.nome)}**`,
       `\`${"█".repeat(cheios)}${"░".repeat(10 - cheios)} ${qtd[i].padStart(cQtd)} · Lv${lv[i].padStart(cLv)}\` ⚔️ **${Number(p.vitorias) || 0}**`];
   });
 }
@@ -21489,6 +21496,17 @@ function linhasDoTop(top, medalha = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣
    e, se o Discord ainda não as tiver, as comuns. */
 function medalhasDoTop() {
   return [["cy_top1", "🥇"], ["cy_top2", "🥈"], ["cy_top3", "🥉"], ["cy_top4", "4️⃣"], ["cy_top5", "5️⃣"]].map(([n, r]) => emojiDaCyron(n, r));
+}
+/* As bandeiras da CYRON (cy_flag_pt, cy_flag_zh_cn...): pano de verdade ao
+   vento, sem mastro e sem borda; o chinês tradicional é a lanterna, como no
+   menu. Se o Discord ainda não as tiver, a bandeira comum. */
+function bandeiraDaCyron(cod) {
+  return emojiDaCyron(`cy_flag_${String(cod).toLowerCase().replace(/-/g, "_")}`, bandeiraComum(cod));
+}
+/* A língua de cada um: a que escolheu no menu; sem escolha, a do cargo de
+   idioma que tem no servidor. Pura. */
+function linguaDoMembro(id, escolhaPorId, cargosDoMembro, cargos) {
+  return escolhaPorId.get(String(id)) || cargos.find((c) => cargosDoMembro?.has?.(c.role_id))?.idioma || null;
 }
 
 async function topDeConversa(guildId, presentes /* Map id -> nome */, n = 5) {
@@ -21504,7 +21522,7 @@ async function topDeConversa(guildId, presentes /* Map id -> nome */, n = 5) {
     vitorias: vitorias.get(String(l.user_id)) || 0, mensagens: Number(l.mensagens) || 0 }));
 }
 
-function cartaoDosIdiomas(porIdioma, sem, desligado = false, top = [], medalhas = undefined) {
+function cartaoDosIdiomas(porIdioma, sem, desligado = false, top = [], medalhas = undefined, bandeiraDoTop = undefined) {
   const total = porIdioma.reduce((a, [, n]) => a + n, 0);
   const maior = Math.max(1, ...porIdioma.map(([, n]) => n));
   /* Tudo na DESCRICAO, e nao em campos.
@@ -21526,7 +21544,7 @@ function cartaoDosIdiomas(porIdioma, sem, desligado = false, top = [], medalhas 
       "Choose your language in the menu below and the whole server arrives **translated for you**.",
       "",
       /* Os jogadores primeiro (dono, 08/12: "com os jogadores em primeiro"). */
-      ...(top?.length ? ["🏆 **Top 5 chatters**", ...linhasDoTop(top, medalhas), "", "🌐 **Languages**"] : []),
+      ...(top?.length ? ["🏆 **Top 5 chatters**", ...linhasDoTop(top, medalhas, bandeiraDoTop), "", "🌐 **Languages**"] : []),
       linhas.length ? linhas.join("\n") : "_nobody yet_",
     ].join("\n").slice(0, 4000),
     footer: { text: `${total} with a language · ${sem.length} without · daily reminder ${desligado ? "off" : "on"}` },
@@ -21626,7 +21644,7 @@ async function quadroDeIdiomas(guild, servidor, { forcar = false, agora = Date.n
   if (!canal) return;
   const [cargos, escolhas] = await Promise.all([
     sb(`discord_chat_espelho?servidor_id=eq.${servidor.id}&role_id=not.is.null&select=idioma,role_id`).catch(() => null),
-    sbPaginado("discord_idioma_jogador?select=discord_user_id").catch(() => null),
+    sbPaginado("discord_idioma_jogador?select=discord_user_id,idioma").catch(() => null),
   ]);
   if (!cargos || !escolhas) return;   // sem saber quem tem, nao acuso ninguem
   const lista = await membrosDo(guild).catch(() => null);
@@ -21642,9 +21660,12 @@ async function quadroDeIdiomas(guild, servidor, { forcar = false, agora = Date.n
     ? await topDeConversa(guild.id, new Map([...lista.values()].filter((m) => !m.user?.bot)
       .map((m) => [String(m.id), m.displayName || m.user?.globalName || m.user?.username || "?"]))).catch(() => [])
     : [];
+  /* A bandeira de cada um do top: a língua que escolheu, ou a do cargo. */
+  const escolhaPorId = new Map(escolhas.filter((e) => e.idioma).map((e) => [String(e.discord_user_id), e.idioma]));
+  for (const p of top) p.lingua = linguaDoMembro(p.id, escolhaPorId, lista.get?.(p.id)?.roles?.cache, cargos);
   const carga = {
     content: textoDeQuemFalta(sem),
-    embeds: [cartaoDosIdiomas(porIdioma, sem, desligado, top, medalhasDoTop())],
+    embeds: [cartaoDosIdiomas(porIdioma, sem, desligado, top, medalhasDoTop(), bandeiraDaCyron)],
     components: botaoDoLembrete(desligado),
     allowedMentions: { parse: [] },
   };
