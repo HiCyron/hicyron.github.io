@@ -21441,28 +21441,54 @@ function textoDeQuemFalta(sem) {
 /* 🏆 O top 5 de quem mais conversa, embaixo das línguas (dono, 08/12: "depois
    dos idiomas um top 5 dos membros que mais conversam, e ao lado do nome o
    nível de XP e as vitórias no duelo"). A ordem vem das mensagens que os
-   níveis já contam (só existe com /niveis ligado); a contagem em si não
-   aparece. As vitórias são as do duelo, que o /duelo já mostra no servidor.
-   Nada novo é guardado e nada passa por tradutor. Pura. */
+   níveis já contam (só existe com /niveis ligado). As vitórias são as do
+   duelo, que o /duelo já mostra no servidor. Nada novo é guardado e nada
+   passa por tradutor. Pura. */
 /* O dono (08/12), vendo no ar: "queria com as barras igual do idioma" e "o @
    está quebrado" -- menção de quem o celular ainda não carregou vira número
    cru (<@1573...>). Agora: barra do mesmo jeito das línguas (proporcional a
    quem mais conversa), o NOME escrito (nunca quebra) e o resto curto, para
    caber numa linha no celular. */
-const NOME_NO_TOP = 10;
+/* Duas linhas por pessoa (dono, 08/12: "podemos colocar Nome / Barra +
+   quantidade - nv - duelo"). Numa linha só não cabia tudo num celular de 360
+   sem quebrar, e o app (letra maior) quebrava ainda antes. Agora:
+     🥇 **Nome**                      <- a medalha animada do lugar
+     `██████████ 1.2k · Lv12` ⚔️ **3**
+   Barra, quantidade e nível dentro do código: letra de largura fixa, então
+   tudo fica em coluna de uma pessoa para a outra, sem truque de espaço (o
+   espaço de algarismo, U+2007, saía largo demais no app). A quantidade de
+   mensagens aparece curta (1.2k), que é o que a barra mede. */
+const NOME_NO_TOP = 20;
 function nomeCurto(nome, max = NOME_NO_TOP) {
   const letras = [...String(nome || "?").replace(/[\r\n]+/g, " ").trim()];
   const curto = letras.length > max ? `${letras.slice(0, max - 1).join("")}…` : letras.join("");
   return curto.replace(/([*_`~|\\>#])/g, "\\$1") || "?";
 }
-function linhasDoTop(top) {
+/* 830 -> "830", 1234 -> "1.2k", 12345 -> "12k", 1234567 -> "1.2M". Pura. */
+function quantidadeCurta(n) {
+  const v = Math.max(0, Math.floor(Number(n) || 0));
+  const curto = (x, letra) => `${x < 10 ? (Math.floor(x * 10) / 10).toFixed(1).replace(/\.0$/, "") : Math.floor(x)}${letra}`;
+  if (v < 1000) return String(v);
+  if (v < 1e6) return curto(v / 1000, "k");
+  return curto(v / 1e6, "M");
+}
+function linhasDoTop(top, medalha = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"]) {
   const lista = (top || []).slice(0, 5);
   const maior = Math.max(1, ...lista.map((p) => Number(p.mensagens) || 0));
-  const medalha = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"];
-  return lista.map((p, i) => {
+  const qtd = lista.map((p) => quantidadeCurta(p.mensagens));
+  const lv = lista.map((p) => String(Math.max(0, Math.floor(Number(p.nivel) || 0))));
+  const [cQtd, cLv] = [Math.max(...qtd.map((x) => x.length)), Math.max(...lv.map((x) => x.length))];
+  return lista.flatMap((p, i) => {
     const cheios = Math.max(1, Math.round(((Number(p.mensagens) || 0) / maior) * 10));
-    return `${medalha[i]} \`${"█".repeat(cheios)}${"░".repeat(10 - cheios)}\` **${nomeCurto(p.nome)}** · Lv${p.nivel} · ⚔️${p.vitorias}`;
+    return [`${medalha[i] || "▫️"} **${nomeCurto(p.nome)}**`,
+      `\`${"█".repeat(cheios)}${"░".repeat(10 - cheios)} ${qtd[i].padStart(cQtd)} · Lv${lv[i].padStart(cLv)}\` ⚔️ **${Number(p.vitorias) || 0}**`];
   });
+}
+/* As medalhas do top: as animadas da CYRON (cy_top1..cy_top5 -- os cacos
+   voam e montam a medalha; a de ouro ainda gira na fita e solta faísca),
+   e, se o Discord ainda não as tiver, as comuns. */
+function medalhasDoTop() {
+  return [["cy_top1", "🥇"], ["cy_top2", "🥈"], ["cy_top3", "🥉"], ["cy_top4", "4️⃣"], ["cy_top5", "5️⃣"]].map(([n, r]) => emojiDaCyron(n, r));
 }
 
 async function topDeConversa(guildId, presentes /* Map id -> nome */, n = 5) {
@@ -21478,7 +21504,7 @@ async function topDeConversa(guildId, presentes /* Map id -> nome */, n = 5) {
     vitorias: vitorias.get(String(l.user_id)) || 0, mensagens: Number(l.mensagens) || 0 }));
 }
 
-function cartaoDosIdiomas(porIdioma, sem, desligado = false, top = []) {
+function cartaoDosIdiomas(porIdioma, sem, desligado = false, top = [], medalhas = undefined) {
   const total = porIdioma.reduce((a, [, n]) => a + n, 0);
   const maior = Math.max(1, ...porIdioma.map(([, n]) => n));
   /* Tudo na DESCRICAO, e nao em campos.
@@ -21500,7 +21526,7 @@ function cartaoDosIdiomas(porIdioma, sem, desligado = false, top = []) {
       "Choose your language in the menu below and the whole server arrives **translated for you**.",
       "",
       /* Os jogadores primeiro (dono, 08/12: "com os jogadores em primeiro"). */
-      ...(top?.length ? ["🏆 **Top 5 chatters**", ...linhasDoTop(top), "", "🌐 **Languages**"] : []),
+      ...(top?.length ? ["🏆 **Top 5 chatters**", ...linhasDoTop(top, medalhas), "", "🌐 **Languages**"] : []),
       linhas.length ? linhas.join("\n") : "_nobody yet_",
     ].join("\n").slice(0, 4000),
     footer: { text: `${total} with a language · ${sem.length} without · daily reminder ${desligado ? "off" : "on"}` },
@@ -21618,7 +21644,7 @@ async function quadroDeIdiomas(guild, servidor, { forcar = false, agora = Date.n
     : [];
   const carga = {
     content: textoDeQuemFalta(sem),
-    embeds: [cartaoDosIdiomas(porIdioma, sem, desligado, top)],
+    embeds: [cartaoDosIdiomas(porIdioma, sem, desligado, top, medalhasDoTop())],
     components: botaoDoLembrete(desligado),
     allowedMentions: { parse: [] },
   };
