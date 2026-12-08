@@ -20131,24 +20131,30 @@ process.on("exit", () => {
 
 /* ============ 🏆 top 5 de quem mais conversa, no quadro de idiomas ============
    Dono, 08/12: "depois dos idiomas um top 5 dos membros que mais conversam,
-   ao lado do nome o nível de XP e as vitórias no duelo". */
+   ao lado do nome o nível de XP e as vitórias no duelo"; depois, vendo no
+   ar: "com as barras igual do idioma", "o @ está quebrado" e "com os
+   jogadores em primeiro". */
 {
-  const { linhasDoTop, cartaoDosIdiomas } = carregar(["LINGUAS_MENU", "linhasDoTop", "cartaoDosIdiomas"]);
-  const top = [{ id: "1", nivel: 12, vitorias: 8 }, { id: "2", nivel: 9, vitorias: 1 }, { id: "3", nivel: 7, vitorias: 0 },
-    { id: "4", nivel: 5, vitorias: 3 }, { id: "5", nivel: 2, vitorias: 2 }, { id: "6", nivel: 1, vitorias: 9 }];
+  const { linhasDoTop, cartaoDosIdiomas, nomeCurto } = carregar(["LINGUAS_MENU", "NOME_NO_TOP", "nomeCurto", "linhasDoTop", "cartaoDosIdiomas"]);
+  const top = [{ id: "1", nome: "BadddieeTee", nivel: 4, vitorias: 0, mensagens: 300 }, { id: "2", nome: "Ana", nivel: 9, vitorias: 1, mensagens: 150 },
+    { id: "3", nome: "Maelle", nivel: 2, vitorias: 3, mensagens: 30 }, { id: "4", nome: "hake*shu", nivel: 2, vitorias: 0, mensagens: 3 },
+    { id: "5", nome: "쁘띠시니", nivel: 2, vitorias: 2, mensagens: 2 }, { id: "6", nome: "sexto", nivel: 1, vitorias: 9, mensagens: 1 }];
   const l = linhasDoTop(top);
   ok("só os 5 primeiros", l.length, 5);
-  ok("medalha, nome, nível e vitórias", l[0], "🥇 <@1> · Lv. 12 · ⚔️ 8 wins");
-  ok("singular com uma vitória", l[1], "🥈 <@2> · Lv. 9 · ⚔️ 1 win");
-  ok("do quarto em diante, o número", l[3], "**4.** <@4> · Lv. 5 · ⚔️ 3 wins");
+  ok("barra como a das línguas, nome escrito (curto), nível e vitórias", l[0], "🥇 `██████████` **BadddieeT…** · Lv4 · ⚔️0");
+  ok("a barra é proporcional a quem mais conversa", l[1], "🥈 `█████░░░░░` **Ana** · Lv9 · ⚔️1");
+  verdade("sem menção (que quebra no celular)", l.every((x) => !/<@/.test(x)));
+  ok("nome com marcação do Discord não vira negrito torto", nomeCurto("hake*shu"), "hake\\*shu");
+  verdade("quem quase não fala ainda ganha um tracinho", l[4].includes("`█░░░░░░░░░`"));
   const com = cartaoDosIdiomas([["en", 10], ["fr", 9]], ["9"], false, top);
-  verdade("o top vem DEPOIS das línguas", com.description.indexOf("🏆 **Top 5 chatters**") > com.description.indexOf("**9**"));
-  verdade("sem a quantidade de mensagens", !/mensagens|messages/i.test(com.description.split("🏆")[1]));
+  verdade("os jogadores vêm primeiro, depois as línguas", com.description.indexOf("🏆 **Top 5 chatters**") < com.description.indexOf("🌐 **Languages**") &&
+    com.description.indexOf("🌐 **Languages**") < com.description.indexOf("**9**"));
+  verdade("sem a quantidade de mensagens", !/\b300\b|\b150\b/.test(com.description));
   const sem = cartaoDosIdiomas([["en", 10]], [], false, []);
-  verdade("sem níveis (ou sem ninguém), o quadro fica como antes", !sem.description.includes("Top 5"));
+  verdade("sem níveis (ou sem ninguém), o quadro fica como antes", !sem.description.includes("Top 5") && !sem.description.includes("Languages"));
   const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
-  verdade("o top só com os níveis ligados, e só de quem está no servidor",
-    /const top = servidor\.niveis_ligado\s*\? await topDeConversa\(guild\.id, new Set\(membros\.filter\(\(m\) => !m\.bot\)/.test(idx));
+  verdade("o top só com os níveis ligados, e só de quem está no servidor, com o nome dele",
+    /const top = servidor\.niveis_ligado\s*\? await topDeConversa\(guild\.id, new Map\(\[\.\.\.lista\.values\(\)\]\.filter\(\(m\) => !m\.user\?\.bot\)/.test(idx));
   verdade("a ordem vem das mensagens que os níveis já contam", /order=mensagens\.desc/.test(idx));
   verdade("a página de privacidade conta do top 5", /top 5 de quem mais conversa/.test(readFileSync(`${aqui}/../cyron/privacidade.html`, "utf8")));
 }
