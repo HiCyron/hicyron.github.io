@@ -13028,7 +13028,7 @@ function conferirCartao(onde, embed, componentes = []) {
     "IA_RESPOSTA_MAX", "IA_FILA_MAX", "IA_CONVERSAS_MAX", "IA_TRADUZIR", "HOSTS_DA_IA", "conversasDaIA", "perguntasHoje",
     "usoDaIA", "chaveDaIA", "tetoDaIA", "COMECOS_DE_PERGUNTA", "parecePergunta", "vaiParaAIA",
     "GOLPES_DO_MENU_DE_CONTEXTO", "roteiroDaIA", "primeiraFrase", "roteiroGuardado", "fraseDoBeta", "linksDoRoteiro", "trocarNaLingua", "roteiroAtual", "versaoDoRoteiro", "OUTROS_NOMES_DOS_HEROIS",
-    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "eventoDoJogoCitado", "PERGUNTA_DE_COMO", "textoDaFichaDoEvento", "fichaDeEventoPronta", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "responderComIA", "DIGITANDO_MIN", "DIGITANDO_MAX", "tempoDigitando", "digitarUmPouco", "lembrarConversa", "MARCA_DA_ORIGEM", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "respostaQueServe", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
+    "golpesCitados", "regrasDoDuelo", "detalheDoDuelo", "FALA_DO_DUELO", "dueloCitado", "eventoDoJogoCitado", "PERGUNTA_DE_COMO", "textoDaFichaDoEvento", "fichaDeEventoPronta", "PALAVRAS_QUE_NAO_DIZEM_NADA", "PLANO_NA_CONSULTA", "funcoesCitadas", "perguntarAIA", "limparRespostaDaIA", "filaDaIA", "naFilaDaIA", "linguaDoPrivado", "respostaDoCumprimento", "naLinguaDaPessoa", "responderComIA", "DIGITANDO_MIN", "DIGITANDO_MAX", "tempoDigitando", "digitarUmPouco", "lembrarConversa", "MARCA_DA_ORIGEM", "NOTA_DA_MEMORIA", "cartaDaResposta", "MEMORIA_LIMIAR", "respostaQueServe", "lembrarDaMemoria", "guardarNaMemoria", "notaDaMemoria",
     "conferirChaveDaIA", "janelaDaIA", "iaPronta", "TRADUZIR_A_PERGUNTA"]);
   /* A instalação na conta liga na partida (ligarNaConta); aqui ela começa
      desligada, como num bot que ainda não conseguiu falar com o Discord. */
@@ -13218,10 +13218,16 @@ function conferirCartao(onde, embed, componentes = []) {
   verdade("a pronta também mostra o \"digitando...\", por um instante", digitou === 1 && esperas.at(-1) === IA.tempoDigitando(falado.at(-1).content.split("\n")[0]));
   verdade("curto: um oi em menos de um segundo, e nunca mais que o teto",
     IA.tempoDigitando("Oi!") < 1000 && IA.tempoDigitando("x".repeat(5000)) === IA.DIGITANDO_MAX);
-  ok("\"merhaba\" ganha resposta em turco", (await IA.responderComIA(dm("u-tr"), "merhaba"), falado.at(-1).content.split("\n")[0]), "Merhaba! 😊 CYRON ile ilgili nasıl yardımcı olabilirim?");
+  /* O idioma ESCOLHIDO manda (dono, 08/12): aqui todo mundo escolheu português. */
+  ok("\"merhaba\" de quem escolheu português volta em português", (await IA.responderComIA(dm("u-tr"), "merhaba"), falado.at(-1).content.split("\n")[0]), "Oi! 😊 Como posso te ajudar com a CYRON?");
+  const escolheuAntes = globalThis.idiomaEscolhido;
+  globalThis.idiomaEscolhido = async () => "";
+  ok("e de quem não escolheu nada, em turco", (await IA.responderComIA(dm("u-tr2"), "merhaba"), falado.at(-1).content.split("\n")[0]), "Merhaba! 😊 CYRON ile ilgili nasıl yardımcı olabilirim?");
+  globalThis.idiomaEscolhido = escolheuAntes;
   fila.push(resposta(200, { choices: [{ message: { content: "No painel, em Eventos." } }] }));
   await IA.responderComIA(dm("u-oi"), "como ligo a agenda só para os admins?");
-  ok("e a continuação leva o oi junto (ela lembra da conversa)", chamadas.at(-1).corpo.messages.slice(1).map((m) => m.role), ["user", "assistant", "user"]);
+  ok("e a continuação leva o oi junto (ela lembra da conversa)", chamadas.at(-1).corpo.messages.slice(1).map((m) => m.role), ["user", "assistant", "system", "user"]);
+  verdade("com a língua dita logo antes da pergunta", /^Responda em Português \(pt\)/.test(chamadas.at(-1).corpo.messages.at(-2).content));
   ok("o que veio pronto está na conversa lembrada", chamadas.at(-1).corpo.messages[1].content, "oi");
   verdade("pergunta do meio da conversa não vai para a memória", !guardadas.some(([, l]) => l.pergunta === "como ligo a agenda só para os admins?"));
 
@@ -13233,7 +13239,7 @@ function conferirCartao(onde, embed, componentes = []) {
   await IA.responderComIA(dm("u-en"), "how much does it cost?");
   verdade("em inglês, em inglês e só em dólar", falado.at(-1).content.includes("US$ 2 a month") && !falado.at(-1).content.includes("R$"));
   verdade("nenhum {marcador} sobra na resposta pronta", !/\{[a-z_]+\}/.test(falado.at(-1).content));
-  ok("as prontas são contadas à parte (0 token)", IA.usoDaIA.prontas, 6);
+  ok("as prontas são contadas à parte (0 token)", IA.usoDaIA.prontas, 7); // +1: o "merhaba" de quem não escolheu idioma (08/12)
 
   /* A memória: o que a IA já respondeu volta sem a IA. */
   naMemoria = { id: 7, resposta: "Da memória!", parecenca: 0.9 };
@@ -20078,6 +20084,49 @@ process.on("exit", () => {
   const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
   verdade("o bot guarda o código em cyron_ajuste (só o bot lê)", /lerCodigo: async \(\) => \(await ajustes\(\)\)\.visao_codigo \|\| null/.test(idx) &&
     /gravarCodigo: \(valor\) => porAjuste\("visao_codigo", valor\)/.test(idx));
+}
+
+/* ============ o privado responde no idioma ESCOLHIDO ============
+   Dono, 08/12: o 99999999 escolheu vietnamita, perguntou em vietnamita, e a
+   IA respondeu em português duas vezes. "Idioma selecionado deve vir como
+   preferência." */
+{
+  const { linguaProvavel } = carregar(["ESCRITAS", "MARCAS", "ACENTOS", "linguaProvavel"]);
+  ok("vietnamita curto, pelas letras próprias", linguaProvavel("bạn cầm key boss đúng không"), "vi");
+  ok("e o outro do print", linguaProvavel("tôi muốn giới thiệu 1 con khách"), "vi");
+  ok("português continua português", linguaProvavel("você sabe como eu faço para ligar a tradução aqui"), "pt");
+  const { respostaDoCumprimento } = carregar(["respostaDoCumprimento"]);
+  const oiEn = { idioma: "en", tipo: "oi", resposta: "Hi! 😊 How can I help you with CYRON?" };
+  verdade("o 'hi' de quem escolheu vietnamita volta em vietnamita", /^Xin chào/.test(respostaDoCumprimento(oiEn, "vi")));
+  verdade("chinês tradicional usa o cumprimento chinês", /^你好/.test(respostaDoCumprimento(oiEn, "zh-TW")));
+  ok("língua sem cumprimento pronto: o da língua do próprio oi", respostaDoCumprimento(oiEn, "pl"), oiEn.resposta);
+  ok("sem escolha: o da língua do próprio oi", respostaDoCumprimento(oiEn, ""), oiEn.resposta);
+  const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
+  verdade("o escolhido manda, e só depois a língua da mensagem",
+    /return \(await idiomaEscolhido\(eu\)\) \|\| linguaProvavel\(texto\) \|\| "";/.test(idx));
+  const ia = idx.slice(idx.indexOf("async function responderComIA"), idx.indexOf("const DIGITANDO_MIN"));
+  verdade("a IA recebe a língua dita com todas as letras, antes da pergunta",
+    /Responda em \$\{nomeDaLingua\} \(\$\{lingua\}\)/.test(ia) && ia.indexOf("Responda em ${nomeDaLingua}") < ia.indexOf('role: "user"'));
+  verdade("e a resposta que voltou em outra língua passa pelos tradutores grátis",
+    /const resposta = await naLinguaDaPessoa\(limparRespostaDaIA\(r\.texto\), lingua\);/.test(ia) &&
+    /traduzirEmbed\(\{ description: resposta \}, lingua, MOTOR_AUTO\)/.test(idx));
+  verdade("as prontas e as da memória também vão para a língua da pessoa",
+    /naLinguaDaPessoa\(trocarNaLingua\(comum\.resposta, comum\.idioma\), lingua, comum\.idioma\)/.test(ia) &&
+    /naLinguaDaPessoa\(lembrada\.resposta, lingua\)/.test(ia));
+}
+
+/* ============ por que uma conversa não abre no app ============
+   Dono, 08/12: "ela sempre manda mensagem mas nunca vejo" -- o app dizia
+   "não tem permissão" para qualquer tropeço. */
+{
+  const V = await import("./visao.js");
+  ok("privado que o Discord não deixa abrir", V.motivoDaLeitura(50001, true), "o Discord não deixa a CYRON abrir o histórico desse privado (código 50001)");
+  ok("canal sem acesso", V.motivoDaLeitura(50001, false), "a CYRON não tem acesso a esse canal (código 50001)");
+  verdade("falta de permissão diz qual", /ler o histórico/.test(V.motivoDaLeitura(50013)));
+  verdade("conversa apagada diz que não existe", /não existe mais/.test(V.motivoDaLeitura(10003, true)));
+  ok("o resto mostra o código", V.motivoDaLeitura(40001, true), "não consegui ler esse privado (código 40001)");
+  ok("sem código, sem número", V.motivoDaLeitura(0), "não consegui ler esse canal");
+  verdade("o motivo de verdade vai para o log", /visao: o Discord recusou ler/.test(readFileSync(`${aqui}/visao.js`, "utf8")));
 }
 
 resumiu = true;

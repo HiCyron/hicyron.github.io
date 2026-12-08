@@ -9220,6 +9220,10 @@ const ESCRITAS = [
      em han com uma delas e' de Taiwan, Hong Kong ou Macau. */
   [/[們這說來會對與國學麼樣點關發聽讓從實體經錢賣氣歡號戰裡嗎沒讀寫]/u, "zh-TW"],
   [/[一-鿿]/u, "zh-CN"],
+  /* As letras que só o vietnamita escreve (ơ, ư e as vogais com dois sinais:
+     ạ, ố, ữ...). Uma basta: "bạn cầm key boss đúng không" tem seis palavras,
+     e a contagem de palavras comuns ficava em dúvida. */
+  [/[\u1EA0-\u1EF9\u01A0\u01A1\u01AF\u01B0]/u, "vi"],
 ];
 
 /* Palavras curtas e comuns, que aparecem em qualquer frase de conversa.
@@ -29456,6 +29460,34 @@ function naFilaDaIA(fn) {
 /* Responde no privado com a IA. Devolve "nao" (nao era para ela, ou ela nao
    existe: o privado segue como sempre), "traduzir" (ela viu que era um texto
    para traduzir) ou "respondeu". */
+/* A língua das respostas no privado (dono, 08/12: "idioma selecionado deve
+   vir como preferência" -- o 99999999 escolheu vietnamita, perguntou em
+   vietnamita, e a IA respondeu em português, duas vezes: o roteiro é em
+   português e o modelo puxa para ele). O idioma ESCOLHIDO manda; sem
+   escolha, a língua da própria mensagem; sem nenhuma, "" (a IA decide). */
+async function linguaDoPrivado(eu, texto) {
+  return (await idiomaEscolhido(eu)) || linguaProvavel(texto) || "";
+}
+
+/* Pura. O cumprimento pronto na língua da pessoa, se eu tiver ("zh-CN" e
+   "zh-TW" usam o "zh"); senão, o da língua do próprio cumprimento. */
+function respostaDoCumprimento(oi, lingua) {
+  const base = String(lingua || "").startsWith("zh") ? "zh" : String(lingua || "");
+  return CUMPRIMENTOS[base]?.respostas?.[oi.tipo] || oi.resposta;
+}
+
+/* Resposta pronta ou da memória escrita em outra língua: vai para a da
+   pessoa pelos tradutores grátis (com cache) -- sem a chave do dono e sem a
+   IA. `de` é a língua da resposta, quando eu sei; senão, adivinho pelo texto
+   (e na dúvida deixo como está). */
+async function naLinguaDaPessoa(resposta, lingua, de = "") {
+  const origem = de || linguaProvavel(resposta);
+  const igual = (a, b) => a === b || (String(a).startsWith("zh") && String(b).startsWith("zh"));
+  if (!lingua || !origem || igual(origem, lingua)) return resposta;
+  const r = await traduzirEmbed({ description: resposta }, lingua, MOTOR_AUTO).catch(() => null);
+  return r?.description || resposta;
+}
+
 async function responderComIA(msg, texto, agora = Date.now()) {
   const eu = msg.author.id;
   const velha = conversasDaIA.get(eu);
@@ -29477,12 +29509,14 @@ async function responderComIA(msg, texto, agora = Date.now()) {
      e o que a IA já respondeu antes (a memória, no banco). Nada disso conta no
      teto da pessoa nem passa pela fila. */
   const jaConversou = conversasDaIA.get(eu)?.msgs || [];
+  const lingua = await linguaDoPrivado(eu, texto);
   const oi = cumprimento(texto);
   if (oi) {
     usoDaIA.prontas++;
-    lembrarConversa(eu, jaConversou, texto, oi.resposta);
-    await digitarUmPouco(msg, oi.resposta);
-    await falarNoPrivado(msg, { content: `${oi.resposta}\n-# ${MARCA_DA_ORIGEM.pronta()} CYRON AI` });
+    const ola = respostaDoCumprimento(oi, lingua);
+    lembrarConversa(eu, jaConversou, texto, ola);
+    await digitarUmPouco(msg, ola);
+    await falarNoPrivado(msg, { content: `${ola}\n-# ${MARCA_DA_ORIGEM.pronta()} CYRON AI` });
     return "respondeu";
   }
   /* A pergunta comum (instalar, preço...) e, depois, "como funciona X?" de
@@ -29490,7 +29524,7 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   const comum = semente(texto) || funcaoPronta(texto);
   if (comum) {
     usoDaIA.prontas++;
-    const resposta = trocarNaLingua(comum.resposta, comum.idioma);
+    const resposta = await naLinguaDaPessoa(trocarNaLingua(comum.resposta, comum.idioma), lingua, comum.idioma);
     lembrarConversa(eu, jaConversou, texto, resposta);
     await digitarUmPouco(msg, resposta);
     await falarNoPrivado(msg, cartaDaResposta(resposta, null, "pronta"));
@@ -29508,9 +29542,10 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   const lembrada = await lembrarDaMemoria(texto);
   if (lembrada) {
     usoDaIA.memoria++;
-    lembrarConversa(eu, jaConversou, texto, lembrada.resposta);
-    await digitarUmPouco(msg, lembrada.resposta);
-    await falarNoPrivado(msg, cartaDaResposta(lembrada.resposta, lembrada.id, "memoria"));
+    const daMemoria = await naLinguaDaPessoa(lembrada.resposta, lingua);
+    lembrarConversa(eu, jaConversou, texto, daMemoria);
+    await digitarUmPouco(msg, daMemoria);
+    await falarNoPrivado(msg, cartaDaResposta(daMemoria, lembrada.id, "memoria"));
     return "respondeu";
   }
 
@@ -29534,9 +29569,15 @@ async function responderComIA(msg, texto, agora = Date.now()) {
   const anterior = historico.filter((m) => m.role === "user").slice(-1)[0]?.content || "";
   const consulta = [funcoesCitadas(`${anterior}\n${texto}`), golpesCitados(`${anterior}\n${texto}`),
     dueloCitado(`${anterior}\n${texto}`), eventoDoJogoCitado(`${anterior}\n${texto}`)].filter(Boolean).join("\n");
+  /* A língua dita com todas as letras, logo antes da pergunta: a regra do
+     roteiro ("responda na língua da pessoa") sozinha perdia para o roteiro
+     em português e para o histórico. */
+  const nomeDaLingua = lingua ? (linhaDaLingua(lingua)?.[1] || lingua) : "";
   const mensagens = [
     { role: "system", content: roteiroAtual() },
     ...historico,
+    ...(nomeDaLingua ? [{ role: "system", content: `Responda em ${nomeDaLingua} (${lingua}): é a língua desta pessoa. ` +
+      "Mesmo que o roteiro e as mensagens anteriores estejam em outra língua." }] : []),
     { role: "user", content: consulta ? `${texto}\n\n(Para consulta, do roteiro: ${consulta})` : texto },
   ];
   perguntasHoje.set(eu, { dia, n: feitas + 1 });
@@ -29568,7 +29609,9 @@ async function responderComIA(msg, texto, agora = Date.now()) {
     perguntasHoje.set(eu, { dia, n: feitas });
     return "traduzir";
   }
-  const resposta = limparRespostaDaIA(r.texto);
+  /* Rede de segurança: se ainda assim voltou em outra língua, os tradutores
+     grátis levam para a da pessoa. */
+  const resposta = await naLinguaDaPessoa(limparRespostaDaIA(r.texto), lingua);
   usoDaIA.respostas++;
   lembrarConversa(eu, historico, texto, resposta);
   /* A primeira pergunta de uma conversa, quando é geral, vai para a memória:
