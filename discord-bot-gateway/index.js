@@ -21444,13 +21444,28 @@ function textoDeQuemFalta(sem) {
    níveis já contam (só existe com /niveis ligado); a contagem em si não
    aparece. As vitórias são as do duelo, que o /duelo já mostra no servidor.
    Nada novo é guardado e nada passa por tradutor. Pura. */
+/* O dono (08/12), vendo no ar: "queria com as barras igual do idioma" e "o @
+   está quebrado" -- menção de quem o celular ainda não carregou vira número
+   cru (<@1573...>). Agora: barra do mesmo jeito das línguas (proporcional a
+   quem mais conversa), o NOME escrito (nunca quebra) e o resto curto, para
+   caber numa linha no celular. */
+const NOME_NO_TOP = 10;
+function nomeCurto(nome, max = NOME_NO_TOP) {
+  const letras = [...String(nome || "?").replace(/[\r\n]+/g, " ").trim()];
+  const curto = letras.length > max ? `${letras.slice(0, max - 1).join("")}…` : letras.join("");
+  return curto.replace(/([*_`~|\\>#])/g, "\\$1") || "?";
+}
 function linhasDoTop(top) {
-  const medalha = ["🥇", "🥈", "🥉"];
-  return (top || []).slice(0, 5).map((p, i) => `${medalha[i] || `**${i + 1}.**`} <@${p.id}> · Lv. ${p.nivel} · ` +
-    `⚔️ ${p.vitorias} ${p.vitorias === 1 ? "win" : "wins"}`);
+  const lista = (top || []).slice(0, 5);
+  const maior = Math.max(1, ...lista.map((p) => Number(p.mensagens) || 0));
+  const medalha = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"];
+  return lista.map((p, i) => {
+    const cheios = Math.max(1, Math.round(((Number(p.mensagens) || 0) / maior) * 10));
+    return `${medalha[i]} \`${"█".repeat(cheios)}${"░".repeat(10 - cheios)}\` **${nomeCurto(p.nome)}** · Lv${p.nivel} · ⚔️${p.vitorias}`;
+  });
 }
 
-async function topDeConversa(guildId, presentes, n = 5) {
+async function topDeConversa(guildId, presentes /* Map id -> nome */, n = 5) {
   const linhas = await sb(`cyron_xp?guild_id=eq.${encodeURIComponent(guildId)}&mensagens=gt.0` +
     "&select=user_id,xp,mensagens&order=mensagens.desc&limit=25") || [];
   const top = linhas.filter((l) => presentes.has(String(l.user_id))).slice(0, n);
@@ -21459,7 +21474,8 @@ async function topDeConversa(guildId, presentes, n = 5) {
     "&select=user_id,vitorias").catch(() => []) || [];
   const vitorias = new Map();
   for (const d of duelos) vitorias.set(String(d.user_id), (vitorias.get(String(d.user_id)) || 0) + (Number(d.vitorias) || 0));
-  return top.map((l) => ({ id: String(l.user_id), nivel: nivelDoXp(l.xp).nivel, vitorias: vitorias.get(String(l.user_id)) || 0 }));
+  return top.map((l) => ({ id: String(l.user_id), nome: presentes.get(String(l.user_id)) || "?", nivel: nivelDoXp(l.xp).nivel,
+    vitorias: vitorias.get(String(l.user_id)) || 0, mensagens: Number(l.mensagens) || 0 }));
 }
 
 function cartaoDosIdiomas(porIdioma, sem, desligado = false, top = []) {
@@ -21483,8 +21499,9 @@ function cartaoDosIdiomas(porIdioma, sem, desligado = false, top = []) {
     description: [
       "Choose your language in the menu below and the whole server arrives **translated for you**.",
       "",
+      /* Os jogadores primeiro (dono, 08/12: "com os jogadores em primeiro"). */
+      ...(top?.length ? ["🏆 **Top 5 chatters**", ...linhasDoTop(top), "", "🌐 **Languages**"] : []),
       linhas.length ? linhas.join("\n") : "_nobody yet_",
-      ...(top?.length ? ["", "🏆 **Top 5 chatters**", ...linhasDoTop(top)] : []),
     ].join("\n").slice(0, 4000),
     footer: { text: `${total} with a language · ${sem.length} without · daily reminder ${desligado ? "off" : "on"}` },
   };
@@ -21596,7 +21613,8 @@ async function quadroDeIdiomas(guild, servidor, { forcar = false, agora = Date.n
   /* O top 5 só com os níveis ligados (é deles que vem a contagem), e só de
      quem ainda está no servidor. */
   const top = servidor.niveis_ligado
-    ? await topDeConversa(guild.id, new Set(membros.filter((m) => !m.bot).map((m) => String(m.id)))).catch(() => [])
+    ? await topDeConversa(guild.id, new Map([...lista.values()].filter((m) => !m.user?.bot)
+      .map((m) => [String(m.id), m.displayName || m.user?.globalName || m.user?.username || "?"]))).catch(() => [])
     : [];
   const carga = {
     content: textoDeQuemFalta(sem),
