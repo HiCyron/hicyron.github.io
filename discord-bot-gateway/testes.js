@@ -20135,8 +20135,8 @@ process.on("exit", () => {
    ar: "com as barras igual do idioma", "o @ está quebrado" e "com os
    jogadores em primeiro". */
 {
-  const { linhasDoTop, cartaoDosIdiomas, nomeCurto, quantidadeCurta } =
-    carregar(["LINGUAS_MENU", "NOME_NO_TOP", "nomeCurto", "quantidadeCurta", "linhasDoTop", "cartaoDosIdiomas"]);
+  const { linhasDoTop, cartaoDosIdiomas, nomeCurto, quantidadeCurta, linguaDoMembro } =
+    carregar(["LINGUAS_MENU", "NOME_NO_TOP", "nomeCurto", "quantidadeCurta", "bandeiraComum", "linhasDoTop", "cartaoDosIdiomas", "linguaDoMembro"]);
   const top = [{ id: "1", nome: "BadddieeTee", nivel: 4, vitorias: 0, mensagens: 1234 }, { id: "2", nome: "Ana", nivel: 12, vitorias: 1, mensagens: 617 },
     { id: "3", nome: "Maelle", nivel: 2, vitorias: 3, mensagens: 30 }, { id: "4", nome: "hake*shu", nivel: 2, vitorias: 0, mensagens: 3 },
     { id: "5", nome: "쁘띠시니", nivel: 2, vitorias: 2, mensagens: 2 }, { id: "6", nome: "sexto", nivel: 1, vitorias: 9, mensagens: 1 }];
@@ -20154,6 +20154,21 @@ process.on("exit", () => {
   verdade("sem menção (que quebra no celular)", l.every((x) => !/<@/.test(x)));
   ok("nome com marcação do Discord não vira negrito torto", nomeCurto("hake*shu"), "hake\\*shu");
   ok("nome comprido corta em 20 letras", nomeCurto("abcdefghijklmnopqrstuvwxyz"), "abcdefghijklmnopqrs…");
+  /* A bandeira da língua na frente do nome (dono: "o idioma do jogador",
+     "segue na frente do nome"). */
+  const comLingua = [{ id: "1", nome: "Ana", nivel: 6, vitorias: 0, mensagens: 105, lingua: "en" }, { id: "2", nome: "Bia", nivel: 2, vitorias: 1, mensagens: 9, lingua: "zh-TW" },
+    { id: "3", nome: "Caio", nivel: 2, vitorias: 0, mensagens: 5, lingua: null }];
+  const lb = linhasDoTop(comLingua);
+  ok("medalha · bandeira · nome", lb[0], "🥇 🇬🇧 **Ana**");
+  ok("o chinês tradicional leva a lanterna, como no menu", lb[2], "🥈 🏮 **Bia**");
+  ok("sem língua conhecida, sem bandeira", lb[4], "🥉 **Caio**");
+  ok("as bandeiras da CYRON entram no lugar das comuns",
+    linhasDoTop(comLingua, undefined, (c) => `<a:cy_flag_${c.toLowerCase().replace(/-/g, "_")}:1>`)[2], "🥈 <a:cy_flag_zh_tw:1> **Bia**");
+  ok("língua desconhecida do menu não vira bandeira quebrada", linhasDoTop([{ id: "9", nome: "X", nivel: 1, vitorias: 0, mensagens: 1, lingua: "xx" }])[0], "🥇 **X**");
+  const cargosT = [{ role_id: "r-fr", idioma: "fr" }, { role_id: "r-tr", idioma: "tr" }];
+  ok("a língua escolhida vale mais que o cargo", linguaDoMembro("1", new Map([["1", "pt"]]), new Map([["r-fr", {}]]), cargosT), "pt");
+  ok("sem escolha, a do cargo de idioma", linguaDoMembro("2", new Map(), new Map([["r-tr", {}]]), cargosT), "tr");
+  ok("sem escolha nem cargo, nada", linguaDoMembro("3", new Map(), new Map(), cargosT), null);
   const com = cartaoDosIdiomas([["en", 10], ["fr", 9]], ["9"], false, top);
   verdade("os jogadores vêm primeiro, depois as línguas", com.description.indexOf("🏆 **Top 5 chatters**") < com.description.indexOf("🌐 **Languages**") &&
     com.description.indexOf("🌐 **Languages**") < com.description.indexOf("**9**"));
@@ -20166,7 +20181,16 @@ process.on("exit", () => {
   verdade("a ordem vem das mensagens que os níveis já contam", /order=mensagens\.desc/.test(idx));
   const priv = readFileSync(`${aqui}/../cyron/privacidade.html`, "utf8");
   verdade("a página de privacidade conta do top 5 e que a quantidade aparece", /top 5 de quem mais conversa/.test(priv) && /quantas mensagens a pessoa mandou/.test(priv));
-  verdade("no quadro vão as medalhas animadas", /cartaoDosIdiomas\(porIdioma, sem, desligado, top, medalhasDoTop\(\)\)/.test(idx));
+  verdade("no quadro vão as medalhas animadas e as bandeiras da CYRON", /cartaoDosIdiomas\(porIdioma, sem, desligado, top, medalhasDoTop\(\), bandeiraDaCyron\)/.test(idx));
+  verdade("a língua de cada um vem da escolha (com o idioma) ou do cargo", /discord_idioma_jogador\?select=discord_user_id,idioma/.test(idx) &&
+    /p\.lingua = linguaDoMembro\(p\.id, escolhaPorId/.test(idx));
+  verdade("a privacidade conta da bandeira da língua no top 5", /a bandeira da língua escolhida/.test(priv) && /the flag of their chosen language/.test(priv));
+  const { LINGUAS_MENU: menuT } = carregar(["LINGUAS_MENU"]);
+  for (const [cod] of menuT) {
+    const arq = `${aqui}/img/emojis/cy_flag_${cod.toLowerCase().replace(/-/g, "_")}.gif`;
+    verdade(`a bandeira animada de ${cod} existe, é GIF e cabe no limite do Discord`,
+      existsSync(arq) && readFileSync(arq).subarray(0, 4).toString() === "GIF8" && statSync(arq).size <= 256 * 1024);
+  }
   for (let n = 1; n <= 5; n++) {
     const arq = `${aqui}/img/emojis/cy_top${n}.gif`;
     verdade(`a medalha cy_top${n} existe, é GIF e cabe no limite do Discord (256 KB)`,
