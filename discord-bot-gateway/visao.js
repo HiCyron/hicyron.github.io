@@ -403,6 +403,17 @@ export function trocarAtalhos(texto, lista) {
   });
 }
 
+/* Pura. Por que o Discord não deixou ler uma conversa, em palavras. */
+export function motivoDaLeitura(cod, privado = false) {
+  const onde = privado ? "esse privado" : "esse canal";
+  if (cod === 50001) return privado ? "o Discord não deixa a CYRON abrir o histórico desse privado (código 50001)"
+    : "a CYRON não tem acesso a esse canal (código 50001)";
+  if (cod === 50013) return "falta à CYRON a permissão de ler o histórico de mensagens nesse canal (código 50013)";
+  if (cod === 10003) return `${onde} não existe mais no Discord (código 10003)`;
+  if (cod === 429) return "o Discord pediu para esperar um pouco; tente de novo em instantes";
+  return `não consegui ler ${onde}${cod ? ` (código ${cod})` : ""}`;
+}
+
 /* ---------------- o código de envio ----------------
 
    Dono, 06/12: "O 5 podemos fazer e ter um código para enviar" -- confirmar
@@ -874,7 +885,12 @@ async function atender(req, res) {
     let lidas;
     try { lidas = await canal.messages.fetch(pedido); }
     catch (e) {
-      return responder(res, 403, { erro: "a CYRON nao tem permissao de ler esse canal" }, cab);
+      /* O motivo de verdade, no log e na tela. Antes qualquer tropeço virava
+         "nao tem permissao", e um privado que nunca abria (dono, 08/12: "ela
+         sempre manda mensagem mas nunca vejo") ficava sem explicação. */
+      const cod = Number(e?.code) || 0, privado = !!canal.isDMBased?.() || canal.type === 1;
+      console.error(`visao: o Discord recusou ler ${privado ? "o privado" : "o canal"} ${canal.id}: ${cod || "?"} ${e?.message || e}`);
+      return responder(res, 403, { erro: motivoDaLeitura(cod, privado), ...(cod ? { codigo: cod } : {}) }, cab);
     }
     /* O Discord devolve da mais nova para a mais velha; a pagina desenha de
        cima para baixo, como uma conversa. */
