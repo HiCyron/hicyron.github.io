@@ -20135,28 +20135,43 @@ process.on("exit", () => {
    ar: "com as barras igual do idioma", "o @ está quebrado" e "com os
    jogadores em primeiro". */
 {
-  const { linhasDoTop, cartaoDosIdiomas, nomeCurto } = carregar(["LINGUAS_MENU", "NOME_NO_TOP", "nomeCurto", "linhasDoTop", "cartaoDosIdiomas"]);
-  const top = [{ id: "1", nome: "BadddieeTee", nivel: 4, vitorias: 0, mensagens: 300 }, { id: "2", nome: "Ana", nivel: 9, vitorias: 1, mensagens: 150 },
+  const { linhasDoTop, cartaoDosIdiomas, nomeCurto, quantidadeCurta } =
+    carregar(["LINGUAS_MENU", "NOME_NO_TOP", "nomeCurto", "quantidadeCurta", "linhasDoTop", "cartaoDosIdiomas"]);
+  const top = [{ id: "1", nome: "BadddieeTee", nivel: 4, vitorias: 0, mensagens: 1234 }, { id: "2", nome: "Ana", nivel: 12, vitorias: 1, mensagens: 617 },
     { id: "3", nome: "Maelle", nivel: 2, vitorias: 3, mensagens: 30 }, { id: "4", nome: "hake*shu", nivel: 2, vitorias: 0, mensagens: 3 },
     { id: "5", nome: "쁘띠시니", nivel: 2, vitorias: 2, mensagens: 2 }, { id: "6", nome: "sexto", nivel: 1, vitorias: 9, mensagens: 1 }];
   const l = linhasDoTop(top);
-  ok("só os 5 primeiros", l.length, 5);
-  ok("barra como a das línguas, nome escrito (curto), nível e vitórias", l[0], "🥇 `██████████` **BadddieeT…** · Lv4 · ⚔️0");
-  ok("a barra é proporcional a quem mais conversa", l[1], "🥈 `█████░░░░░` **Ana** · Lv9 · ⚔️1");
+  ok("só os 5 primeiros, duas linhas cada (dono: \"Nome / Barra + quantidade - nv - duelo\")", l.length, 10);
+  ok("1ª linha: a medalha e o nome", l[0], "🥇 **BadddieeTee**");
+  ok("2ª linha: barra, quantidade curta e nível no código (em coluna), e o duelo", l[1], "`██████████ 1.2k · Lv 4` ⚔️ **0**");
+  ok("a barra é proporcional a quem mais conversa", l[3], "`█████░░░░░  617 · Lv12` ⚔️ **1**");
+  verdade("o que vem antes do ⚔️ tem a mesma largura em todas as linhas (letra fixa)",
+    new Set(l.filter((_, i) => i % 2).map((x) => [...x.split("` ")[0]].length)).size === 1);
+  verdade("quem quase não fala ainda ganha um tracinho", l[9].startsWith("`█░░░░░░░░░"));
+  ok("a quantidade curta", ["0", "830", "999", "1000", "1234", "9999", "12345", "999999", "1234567"].map(quantidadeCurta),
+    ["0", "830", "999", "1k", "1.2k", "9.9k", "12k", "999k", "1.2M"]);
+  ok("as medalhas animadas entram no lugar das comuns", linhasDoTop(top.slice(0, 2), ["<a:cy_top1:1>", "<a:cy_top2:2>"])[2], "<a:cy_top2:2> **Ana**");
   verdade("sem menção (que quebra no celular)", l.every((x) => !/<@/.test(x)));
   ok("nome com marcação do Discord não vira negrito torto", nomeCurto("hake*shu"), "hake\\*shu");
-  verdade("quem quase não fala ainda ganha um tracinho", l[4].includes("`█░░░░░░░░░`"));
+  ok("nome comprido corta em 20 letras", nomeCurto("abcdefghijklmnopqrstuvwxyz"), "abcdefghijklmnopqrs…");
   const com = cartaoDosIdiomas([["en", 10], ["fr", 9]], ["9"], false, top);
   verdade("os jogadores vêm primeiro, depois as línguas", com.description.indexOf("🏆 **Top 5 chatters**") < com.description.indexOf("🌐 **Languages**") &&
     com.description.indexOf("🌐 **Languages**") < com.description.indexOf("**9**"));
-  verdade("sem a quantidade de mensagens", !/\b300\b|\b150\b/.test(com.description));
+  verdade("o quadro leva as medalhas que receber", cartaoDosIdiomas([["en", 1]], [], false, top, ["<a:cy_top1:1>"]).description.includes("<a:cy_top1:1> **BadddieeTee**"));
   const sem = cartaoDosIdiomas([["en", 10]], [], false, []);
   verdade("sem níveis (ou sem ninguém), o quadro fica como antes", !sem.description.includes("Top 5") && !sem.description.includes("Languages"));
   const idx = semComentarios(readFileSync(`${aqui}/index.js`, "utf8"));
   verdade("o top só com os níveis ligados, e só de quem está no servidor, com o nome dele",
     /const top = servidor\.niveis_ligado\s*\? await topDeConversa\(guild\.id, new Map\(\[\.\.\.lista\.values\(\)\]\.filter\(\(m\) => !m\.user\?\.bot\)/.test(idx));
   verdade("a ordem vem das mensagens que os níveis já contam", /order=mensagens\.desc/.test(idx));
-  verdade("a página de privacidade conta do top 5", /top 5 de quem mais conversa/.test(readFileSync(`${aqui}/../cyron/privacidade.html`, "utf8")));
+  const priv = readFileSync(`${aqui}/../cyron/privacidade.html`, "utf8");
+  verdade("a página de privacidade conta do top 5 e que a quantidade aparece", /top 5 de quem mais conversa/.test(priv) && /quantas mensagens a pessoa mandou/.test(priv));
+  verdade("no quadro vão as medalhas animadas", /cartaoDosIdiomas\(porIdioma, sem, desligado, top, medalhasDoTop\(\)\)/.test(idx));
+  for (let n = 1; n <= 5; n++) {
+    const arq = `${aqui}/img/emojis/cy_top${n}.gif`;
+    verdade(`a medalha cy_top${n} existe, é GIF e cabe no limite do Discord (256 KB)`,
+      existsSync(arq) && readFileSync(arq).subarray(0, 4).toString() === "GIF8" && statSync(arq).size <= 256 * 1024);
+  }
 }
 
 resumiu = true;
